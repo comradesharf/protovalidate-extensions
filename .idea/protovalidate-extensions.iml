@@ -5,6 +5,7 @@
     <content url="file://$MODULE_DIR$">
       <sourceFolder url="file://$MODULE_DIR$/packages/buf/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/packages/protoc-gen-protovalidate-lingui/src" isTestSource="false" />
+      <excludeFolder url="file://$MODULE_DIR$/artifacts" />
       <excludeFolder url="file://$MODULE_DIR$/packages/protovalidate-lingui/dist" />
       <excludeFolder url="file://$MODULE_DIR$/target" />
     </content>

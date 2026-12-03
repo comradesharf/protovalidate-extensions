@@ -7,7 +7,7 @@
     "url": "git+https://github.com/comradesharf/protovalidate-extensions.git",
     "directory": "packages/protovalidate-lingui"
   },
-  "homepage": "https://github.com/comradesharf/protovalidate-extensions/tree/master/packages/protovalidate-lingui#readme",
+  "homepage": "https://github.com/comradesharf/protovalidate-extensions/tree/main/packages/protovalidate-lingui#readme",
   "bugs": "https://github.com/comradesharf/protovalidate-extensions/issues",
   "publishConfig": {
     "access": "public",

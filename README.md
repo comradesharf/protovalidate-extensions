@@ -290,13 +290,13 @@ GitHub Actions uses [Release Please](https://github.com/googleapis/release-pleas
 
 Use these messages for squash-merged PR titles, or for individual commits when merging without squashing. Routine `chore:` and `docs:` commits do not normally trigger a release.
 
-After a push to `master`, [release.yml](.github/workflows/release.yml) runs the checks and opens or updates the release PR. Merge that PR when ready. The next workflow run creates the `vX.Y.Z` GitHub release, publishes `@protovalidate-extensions/protovalidate-lingui` to npm, and attaches plugin archives plus `SHA256SUMS` to the same release. No manual version edits or tags are needed.
+After a push to `main`, [release.yml](.github/workflows/release.yml) runs the checks and opens or updates the release PR. Merge that PR when ready. The next workflow run creates the `vX.Y.Z` GitHub release, publishes `@protovalidate-extensions/protovalidate-lingui` to npm, and attaches plugin archives plus `SHA256SUMS` to the same release. No manual version edits or tags are needed.
 
 Release Please updates the root `package.json`, adapter `package.json`, Cargo workspace version, and local package entries in `Cargo.lock`. The root npm project and `test-location` stay private, and the Buf development helper is not published. The empty `.release-please-manifest.json` is intentional: nothing has been released yet. Release Please populates it with the first release PR.
 
 ### One-time setup
 
-1. Push this checkout to `comradesharf/protovalidate-extensions` on GitHub, using `master` as the default branch. Commit the release setup with a Conventional Commit such as `feat: automate releases` so Release Please can propose the initial release.
+1. Push this checkout to `comradesharf/protovalidate-extensions` on GitHub, using `main` as the default branch. Commit the release setup with a Conventional Commit such as `feat: automate releases` so Release Please can propose the initial release.
 2. In GitHub **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests**.
 3. Create the `protovalidate-extensions` npm organization if needed, and ensure your npm account can publish to it. For the first publication through Actions, add a granular npm publishing token as the repository Actions secret `NPM_TOKEN`, with the required publishing access and permission to bypass 2FA for automation.
 4. After the package exists, configure an [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/) with owner `comradesharf`, repository `protovalidate-extensions`, and workflow filename `release.yml`. Leave the environment field empty; this workflow does not use a GitHub environment. Then remove `NPM_TOKEN` to use token-free OIDC publishing.
