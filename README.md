@@ -186,8 +186,6 @@ Use `satisfies LocationMessages` or an explicit type annotation to check field n
 
 Use `$message` for message-level rules and `$fields` for a nested message's overrides. List and map overrides apply across all indices or keys. See the [package documentation](packages/protovalidate-lingui/README.md#override-messages-with-generated-types) for nested examples and naming details.
 
-Overrides preserve validation behavior and issue paths. Unmapped rules keep their original IDs. Use static messages: issues do not carry rule parameters or descriptor interpolation values. `t` returns a translated string, so use `msg` or `defineMessage` for overrides.
-
 ## Extract and load translations
 
 There are three sources of catalog entries:
@@ -305,6 +303,28 @@ The default GitHub token can create release PRs, but its PR events do not start 
 
 ### Plugin downloads
 
-The release contains macOS ARM64 and Intel, Linux ARM64 and x86-64, and Windows x86-64 binaries. Linux binaries are built on Ubuntu 24.04 and require glibc 2.39 or newer. macOS and Linux use `.tar.gz`; Windows uses `.zip`. Each archive contains the executable at its root. Download the archive for your platform, verify it against `SHA256SUMS`, and extract it into a directory on `PATH`.
+The release contains macOS ARM64 and Intel, Linux ARM64 and x86-64, and Windows x86-64 binaries. Linux offers both `*-unknown-linux-gnu` binaries (Ubuntu 24.04, glibc 2.39 or newer) and static `*-unknown-linux-musl` binaries for Alpine containers. macOS and Linux use `.tar.gz`; Windows uses `.zip`. Each archive contains the executable at its root. Download the archive for your platform, verify it against `SHA256SUMS`, and extract it into a directory on `PATH`.
+
+For an Alpine-based Buf Docker image, replace the Rust build stage and its `COPY` with a release download:
+
+```dockerfile
+ARG PROTOVALIDATE_LINGUI_VERSION=1.0.0
+ARG TARGETARCH
+
+RUN set -eu; \
+    case "${TARGETARCH}" in \
+        amd64) LINGUI_TARGET="x86_64-unknown-linux-musl" ;; \
+        arm64) LINGUI_TARGET="aarch64-unknown-linux-musl" ;; \
+        *) echo "Unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --location --silent --show-error \
+        "https://github.com/comradesharf/protovalidate-extensions/releases/download/v${PROTOVALIDATE_LINGUI_VERSION}/protoc-gen-protovalidate-lingui-${PROTOVALIDATE_LINGUI_VERSION}-${LINGUI_TARGET}.tar.gz" \
+        --output /tmp/protovalidate-lingui.tar.gz; \
+    tar -xzf /tmp/protovalidate-lingui.tar.gz -C /usr/local/bin protoc-gen-protovalidate-lingui; \
+    chmod +x /usr/local/bin/protoc-gen-protovalidate-lingui; \
+    rm /tmp/protovalidate-lingui.tar.gz
+```
+
+This snippet runs after installing `curl` in the final stage. The musl assets become available when a release containing this workflow change is published; earlier releases are not rebuilt automatically.
 
 Publishing runs in the same workflow as Release Please because tags created with the default GitHub token do not trigger another workflow. If publishing or an asset upload fails after a release is created, use **Re-run failed jobs** on that workflow run to retain its release outputs. Re-running the entire workflow does not recreate an already-created release.
