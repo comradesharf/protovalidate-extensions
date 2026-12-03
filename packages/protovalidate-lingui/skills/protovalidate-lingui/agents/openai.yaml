@@ -1,0 +1,3 @@
+interface:
+  display_name: "Protovalidate Lingui"
+  short_description: "Use Protovalidate schemas with Lingui messages"

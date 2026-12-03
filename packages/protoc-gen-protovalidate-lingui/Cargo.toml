@@ -1,0 +1,17 @@
+[package]
+name = "protoc-gen-protovalidate-lingui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Protoc/Buf plugin that generates Lingui validation messages and override types."
+license = "ISC"
+repository = "https://github.com/comradesharf/protovalidate-extensions"
+
+[dependencies]
+anyhow = "1.0.105"
+buffa = "0.9.2"
+buffa-descriptor = { version = "0.9.2", features = ["reflect"] }
+serde_json = "1.0.154"
+
+[lints]
+workspace = true

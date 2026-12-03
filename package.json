@@ -1,0 +1,39 @@
+{
+  "name": "protovalidate-extensions",
+  "version": "1.0.0",
+  "description": "",
+  "private": true,
+  "scripts": {
+    "format-and-lint:fix": "bun fmt",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "keywords": [
+    "protovalidate",
+    "extensions"
+  ],
+  "author": {
+    "name": "comradesharf",
+    "email": "comradesharf@gmail.com"
+  },
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.25.1",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "bun",
+      "version": "1.4.5",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.25.1",
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["packages/buf", "packages/protoc-gen-protovalidate-lingui"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.100.0"
+
+[workspace.metadata]
+name = "protovalidate-extensions"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[workspace.lints.rust]
+# Generated trait methods return `ServiceResult<impl Encodable<M>>`; impls
+# intentionally refine to a concrete body type (e.g. `ServiceResult<M>`).
+refining_impl_trait = { level = "allow", priority = -1 }
