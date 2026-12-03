@@ -10,7 +10,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "buf"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
 ]
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "protoc-gen-protovalidate-lingui"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "buffa",
