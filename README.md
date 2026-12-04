@@ -111,8 +111,6 @@ src/generated/location/v1/
 
 The Lingui module contains static `msg({ id, message })` declarations for custom CEL rules and an override type for each message. Types are generated even when there are no static custom messages. Rules whose CEL expression returns runtime-only text have no extractable default message.
 
-Run `cargo buf generate` in this repository to generate into [test-location](packages/test-location). The wrapper builds a Docker image containing Buf and the local Rust plugin, then runs generation inside that container. Only Cargo and Docker are required on the host; native Buf and plugin installation are unnecessary. Docker caches the plugin build until its sources or dependencies change. If you prefer native Buf, first install the plugin with `cargo install --path packages/protoc-gen-protovalidate-lingui`, then run `buf generate`.
-
 ## Validate and translate
 
 Use `createStandardSchemaInit` for plain form values that omit Protobuf's `$typeName`:
@@ -268,7 +266,7 @@ Other package managers install the bundled skill files too; copy the desired fol
 
 ## Development
 
-From this repository, use pnpm/Bun, the Rust toolchain in `rust-toolchain.toml`, and native Buf:
+From this repository, use pnpm/Bun and the Rust toolchain in `rust-toolchain.toml`:
 
 ```sh
 pnpm install
@@ -277,10 +275,9 @@ pnpm typecheck
 pnpm test
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-buf lint
 ```
 
-The [test-location integration tests](packages/test-location/test/plugin.test.ts) invoke the local Rust plugin through Buf, check generated override types with TypeScript, and validate message overrides. They require cached or reachable Buf schema dependencies, but do not run the remote Protobuf-ES generator.
+The adapter tests cover validation, message overrides, and transport integrations. The Rust generator tests cover message extraction and generated override types.
 
 ## Releases
 
@@ -296,7 +293,7 @@ Use these messages for squash-merged PR titles, or for individual commits when m
 
 After a push to `main`, [release.yml](.github/workflows/release.yml) runs the checks and opens or updates the release PR. Merge that PR when ready. The next workflow run creates the `vX.Y.Z` GitHub release, publishes `@protovalidate-extensions/protovalidate-lingui` to npm, and attaches plugin archives plus `SHA256SUMS` to the same release. No manual version edits or tags are needed.
 
-Release Please updates the root `package.json`, adapter `package.json`, Cargo workspace version, and local package entries in `Cargo.lock`. The root npm project and `test-location` stay private, and the Buf development helper is not published. The empty `.release-please-manifest.json` is intentional: nothing has been released yet. Release Please populates it with the first release PR.
+Release Please updates the root `package.json`, adapter `package.json`, Cargo workspace version, and local package entries in `Cargo.lock`. The root npm project stays private. The empty `.release-please-manifest.json` is intentional: nothing has been released yet. Release Please populates it with the first release PR.
 
 ### One-time setup
 
