@@ -23,10 +23,6 @@ jobs:
       - uses: pnpm/action-setup@v4
       - name: Install Rust toolchain
         run: rustup show active-toolchain
-      - uses: bufbuild/buf-setup-action@v1
-        with:
-          version: "1.75.0"
-          github_token: ${{ github.token }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm typecheck
@@ -34,4 +30,3 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo test --locked --workspace
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: buf lint

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["packages/buf", "packages/protoc-gen-protovalidate-lingui"]
+members = ["packages/protoc-gen-protovalidate-lingui"]
 
 [workspace.package]
 version = "1.1.0"

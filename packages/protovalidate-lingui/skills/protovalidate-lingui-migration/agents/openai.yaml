@@ -1,0 +1,3 @@
+interface:
+  display_name: "Protovalidate Lingui Migration"
+  short_description: "Migrate manual validation errors to package adapters"

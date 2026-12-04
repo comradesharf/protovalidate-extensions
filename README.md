@@ -111,8 +111,6 @@ src/generated/location/v1/
 
 The Lingui module contains static `msg({ id, message })` declarations for custom CEL rules and an override type for each message. Types are generated even when there are no static custom messages. Rules whose CEL expression returns runtime-only text have no extractable default message.
 
-The repository's own [buf.gen.yaml](buf.gen.yaml) uses `cargo run` for the local plugin and writes into [test-location](packages/test-location), so you can develop the generator without installing it. Use native `buf generate` for that configuration; the `cargo buf` Docker wrapper does not provide the host's Cargo executable inside its container.
-
 ## Validate and translate
 
 Use `createStandardSchemaInit` for plain form values that omit Protobuf's `$typeName`:
@@ -156,6 +154,8 @@ const result = await schema["~standard"].validate(
 Both adapters work with Standard Schema V1 consumers and accept the same validator and message override options. Keep schema instances around to reuse validator caches. Translate issues when rendering, after loading your compiled Lingui catalogs. In React, use the active instance from `useLingui()` so existing errors follow locale changes without revalidation.
 
 ## Customize messages with generated types
+
+For structured server errors, see the adapter’s [ConnectRPC and TanStack Form integration](packages/protovalidate-lingui/README.md#connectrpc-errors-in-tanstack-form), including message routing, locale changes, and submission retries.
 
 Keep the built-in validation rules and override their displayed messages with Lingui descriptors:
 
@@ -244,25 +244,29 @@ pnpm exec lingui compile
 
 Load the compiled catalogs and activate the desired locale using your application's Lingui setup. The shared `adapterMessages` entry point contains plain descriptors marked for extraction and needs no macro compilation. Application overrides and generated custom messages use macros and need your normal Lingui transform. Import generated override types with `import type`.
 
-## Agent skill
+## Agent skills
 
-The npm package includes a [usage skill](packages/protovalidate-lingui/skills/protovalidate-lingui/SKILL.md) for coding agents. With pnpm 12.11 or later, install the package and run `pnpm approve` to enable its skill. For a persisted consumer configuration:
+The npm package includes [skills for general usage, migration, TanStack Form, and ConnectRPC](packages/protovalidate-lingui/README.md#agent-skills). With pnpm 12.11 or later, install the package and run `pnpm approve` to enable the skills you need. For a persisted consumer configuration:
 
 ```yaml
 # pnpm-workspace.yaml
 permissions:
   "@protovalidate-extensions/protovalidate-lingui":
-    skills: [protovalidate-lingui]
+    skills:
+      - protovalidate-lingui
+      - protovalidate-lingui-migration
+      - protovalidate-lingui-tanstack-form
+      - protovalidate-lingui-connectrpc
 skills:
   dirs:
     - .agents/skills
 ```
 
-Other package managers install the bundled skill files too; copy `node_modules/@protovalidate-extensions/protovalidate-lingui/skills/protovalidate-lingui` into your agent's skill directory and refresh it when updating the package.
+Other package managers install the bundled skill files too; copy the desired folders from `node_modules/@protovalidate-extensions/protovalidate-lingui/skills/` into your agent's skill directory and refresh them when updating the package.
 
 ## Development
 
-From this repository, use pnpm/Bun, the Rust toolchain in `rust-toolchain.toml`, and native Buf:
+From this repository, use pnpm/Bun and the Rust toolchain in `rust-toolchain.toml`:
 
 ```sh
 pnpm install
@@ -271,10 +275,9 @@ pnpm typecheck
 pnpm test
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-buf lint
 ```
 
-The [test-location integration tests](packages/test-location/test/plugin.test.ts) invoke the local Rust plugin through Buf, check generated override types with TypeScript, and validate message overrides. They require cached or reachable Buf schema dependencies, but do not run the remote Protobuf-ES generator.
+The adapter tests cover validation, message overrides, and transport integrations. The Rust generator tests cover message extraction and generated override types.
 
 ## Releases
 
@@ -290,7 +293,7 @@ Use these messages for squash-merged PR titles, or for individual commits when m
 
 After a push to `main`, [release.yml](.github/workflows/release.yml) runs the checks and opens or updates the release PR. Merge that PR when ready. The next workflow run creates the `vX.Y.Z` GitHub release, publishes `@protovalidate-extensions/protovalidate-lingui` to npm, and attaches plugin archives plus `SHA256SUMS` to the same release. No manual version edits or tags are needed.
 
-Release Please updates the root `package.json`, adapter `package.json`, Cargo workspace version, and local package entries in `Cargo.lock`. The root npm project and `test-location` stay private, and the Buf development helper is not published. The empty `.release-please-manifest.json` is intentional: nothing has been released yet. Release Please populates it with the first release PR.
+Release Please updates the root `package.json`, adapter `package.json`, Cargo workspace version, and local package entries in `Cargo.lock`. The root npm project stays private. The empty `.release-please-manifest.json` is intentional: nothing has been released yet. Release Please populates it with the first release PR.
 
 ### One-time setup
 

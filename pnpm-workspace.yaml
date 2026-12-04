@@ -3,4 +3,3 @@ skills:
     - .agents/skills
 packages:
   - packages/protovalidate-lingui
-  - packages/test-location
