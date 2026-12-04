@@ -1,6 +1,6 @@
 {
   "name": "@protovalidate-extensions/protovalidate-lingui",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Standard Schema validation with Lingui message IDs for Protovalidate.",
   "repository": {
     "type": "git",
