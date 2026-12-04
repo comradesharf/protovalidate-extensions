@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/comradesharf/protovalidate-extensions/compare/v1.1.0...v1.2.0) (2026-12-04)
+
+
+### Features
+
+* add server validation error handling for forms ([3d78077](https://github.com/comradesharf/protovalidate-extensions/commit/3d7807755dc9e3e2e7835af0681fff93f23d1c67))
+* add server validation error handling for forms ([da8991b](https://github.com/comradesharf/protovalidate-extensions/commit/da8991b21849295ad2725db927f1f305d6f649d1))
+
 ## [1.1.0](https://github.com/comradesharf/protovalidate-extensions/compare/v1.0.0...v1.1.0) (2026-12-03)
 
 ### Features
