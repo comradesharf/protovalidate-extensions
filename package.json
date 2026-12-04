@@ -4,7 +4,7 @@
   "description": "",
   "private": true,
   "scripts": {
-    "format-and-lint:fix": "bun fmt",
+    "format-and-lint:fix": "bun fmt && cargo clippy --fix --all --allow-dirty",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"

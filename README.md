@@ -111,7 +111,7 @@ src/generated/location/v1/
 
 The Lingui module contains static `msg({ id, message })` declarations for custom CEL rules and an override type for each message. Types are generated even when there are no static custom messages. Rules whose CEL expression returns runtime-only text have no extractable default message.
 
-The repository's own [buf.gen.yaml](buf.gen.yaml) uses `cargo run` for the local plugin and writes into [test-location](packages/test-location), so you can develop the generator without installing it. Use native `buf generate` for that configuration; the `cargo buf` Docker wrapper does not provide the host's Cargo executable inside its container.
+Run `cargo buf generate` in this repository to generate into [test-location](packages/test-location). The wrapper builds a Docker image containing Buf and the local Rust plugin, then runs generation inside that container. Only Cargo and Docker are required on the host; native Buf and plugin installation are unnecessary. Docker caches the plugin build until its sources or dependencies change. If you prefer native Buf, first install the plugin with `cargo install --path packages/protoc-gen-protovalidate-lingui`, then run `buf generate`.
 
 ## Validate and translate
 
@@ -156,6 +156,8 @@ const result = await schema["~standard"].validate(
 Both adapters work with Standard Schema V1 consumers and accept the same validator and message override options. Keep schema instances around to reuse validator caches. Translate issues when rendering, after loading your compiled Lingui catalogs. In React, use the active instance from `useLingui()` so existing errors follow locale changes without revalidation.
 
 ## Customize messages with generated types
+
+For structured server errors, see the adapter’s [ConnectRPC and TanStack Form integration](packages/protovalidate-lingui/README.md#connectrpc-errors-in-tanstack-form), including message routing, locale changes, and submission retries.
 
 Keep the built-in validation rules and override their displayed messages with Lingui descriptors:
 
@@ -244,21 +246,25 @@ pnpm exec lingui compile
 
 Load the compiled catalogs and activate the desired locale using your application's Lingui setup. The shared `adapterMessages` entry point contains plain descriptors marked for extraction and needs no macro compilation. Application overrides and generated custom messages use macros and need your normal Lingui transform. Import generated override types with `import type`.
 
-## Agent skill
+## Agent skills
 
-The npm package includes a [usage skill](packages/protovalidate-lingui/skills/protovalidate-lingui/SKILL.md) for coding agents. With pnpm 12.11 or later, install the package and run `pnpm approve` to enable its skill. For a persisted consumer configuration:
+The npm package includes [skills for general usage, migration, TanStack Form, and ConnectRPC](packages/protovalidate-lingui/README.md#agent-skills). With pnpm 12.11 or later, install the package and run `pnpm approve` to enable the skills you need. For a persisted consumer configuration:
 
 ```yaml
 # pnpm-workspace.yaml
 permissions:
   "@protovalidate-extensions/protovalidate-lingui":
-    skills: [protovalidate-lingui]
+    skills:
+      - protovalidate-lingui
+      - protovalidate-lingui-migration
+      - protovalidate-lingui-tanstack-form
+      - protovalidate-lingui-connectrpc
 skills:
   dirs:
     - .agents/skills
 ```
 
-Other package managers install the bundled skill files too; copy `node_modules/@protovalidate-extensions/protovalidate-lingui/skills/protovalidate-lingui` into your agent's skill directory and refresh it when updating the package.
+Other package managers install the bundled skill files too; copy the desired folders from `node_modules/@protovalidate-extensions/protovalidate-lingui/skills/` into your agent's skill directory and refresh them when updating the package.
 
 ## Development
 

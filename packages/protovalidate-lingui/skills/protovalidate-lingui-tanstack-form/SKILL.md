@@ -1,0 +1,119 @@
+---
+name: protovalidate-lingui-tanstack-form
+description: Integrate @protovalidate-extensions/protovalidate-lingui with TanStack Form for client validation, structured server errors, Lingui rendering, and submission retries. Use when wiring or troubleshooting this package's TanStack integration, not general TanStack Router or Query work.
+---
+
+# Protovalidate Lingui with TanStack Form
+
+Use the root Standard Schema adapter for local validation and optional integration entry points for server issues. Keep the application's existing framework and mutation tools.
+
+## Select the entry points and input type
+
+Inspect the installed exports, declarations, README, and peer versions. The integration targets TanStack Form v1, with retry behavior tested against Form Core 1.33.5; do not apply alpha APIs or assume a newer checkout's exports exist in an older installation. Keep React Form and Form Core versions aligned with the application's dependency setup.
+
+- Root: `createStandardSchemaInit` for initializer inputs, or `createStandardSchema` for complete protobuf messages.
+- `/connect/tanstack-form`: `toFormErrors` plus `submitWithFormErrors` for caught ConnectRPC failures.
+- `/tanstack-form`: `toTanStackFormErrors` plus `submitWithFormErrors` for already normalized issues, without requiring ConnectRPC.
+
+ConnectRPC and Form Core are optional peers. Do not add React, TanStack Query, or ConnectRPC when the requested use does not require them. The core adapter needs no form-library integration dependency.
+
+```ts
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import { createStandardSchemaInit } from "@protovalidate-extensions/protovalidate-lingui";
+import {
+  toFormErrors,
+  submitWithFormErrors,
+} from "@protovalidate-extensions/protovalidate-lingui/connect/tanstack-form";
+
+const schema = createStandardSchemaInit(CreateProjectRequestSchema, {
+  messages,
+});
+const defaultValues: MessageInitShape<typeof CreateProjectRequestSchema> = {
+  displayName: "",
+};
+
+const form = useForm({
+  defaultValues,
+  validators: {
+    onChange: schema,
+    onSubmitAsync: async ({ value }) => {
+      try {
+        await mutation.mutateAsync(value);
+        return undefined;
+      } catch (error) {
+        return toFormErrors(error, {
+          schema: CreateProjectRequestSchema,
+          messages,
+          fallback: submitErrorMessage,
+        });
+      }
+    },
+  },
+  onSubmit: async () => {
+    await navigate({ to: ".." });
+  },
+});
+```
+
+The descriptor, messages, mutation, and navigation above are application values. Check `messages` against the generated request message override type. Keep the schema instance stable when its descriptor and options are stable.
+
+TanStack keeps the original initializer even though a successful Standard Schema result contains a constructed protobuf message. Do not assume validation transforms form values. Recursive descriptors work at runtime, but recursive TypeScript messages may require a finite application form type to avoid TanStack `DeepKeys` expansion limits.
+
+## Bind and render errors
+
+The server adapter returns `{ fields, form? }`. Keep `fields` even for a form-only failure: TanStack v1 uses that property to recognize this error structure. Each populated value is an array of issues, with a translation ID in `message`, an optional structured initializer `path`, and a `target`.
+
+Bind controls to Protobuf-ES initializer names: `displayName`, `members[2].emailAddress`, `labels.home.displayName`, and `contact.value` for a oneof member. A required oneof targets its group, such as `contact`. Do not use proto snake-case or JSON names to bind controls, and do not join structured paths yourself.
+
+Use the active Lingui instance from `useLingui()` in the rendering component:
+
+```tsx
+{
+  field.state.meta.errors.map((issue, index) => (
+    <p key={index}>{i18n._(issue.message)}</p>
+  ));
+}
+```
+
+Render server form issues from `state.errorMap.onSubmit` using the same ID-based approach. Standard Schema form errors for other events can instead be records of issue arrays; respect the event's inferred type. If custom validators return strings or other objects, retain their existing rendering paths.
+
+Do not translate inside validators or keep only the first violation. Override descriptors and fallback descriptors must have IDs; their interpolation values are not carried. Supply catalog entries and normal extraction/loading for every displayed ID.
+
+## Handle submit retries
+
+Use this DOM boundary with the application's form instance:
+
+```tsx
+<form
+  onSubmit={(event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    void submitWithFormErrors(form);
+  }}
+>
+  {/* Existing controls and translated field/form issues. */}
+  <form.Subscribe
+    selector={(state) => state.isSubmitting || state.isValidating}
+  >
+    {(pending) => (
+      <button type="submit" disabled={pending}>
+        Save
+      </button>
+    )}
+  </form.Subscribe>
+</form>
+```
+
+Retained server field errors can stop plain `handleSubmit()` before `onSubmitAsync` runs again. The helper clears only its own previous submit issue objects, preserves other validators, forwards optional submit metadata, and coalesces concurrent calls. Avoid disabling retry solely through `!canSubmit`, resetting values, or clearing unrelated error maps.
+
+Keep the mutation exclusively in `onSubmitAsync`; success-only work belongs in `onSubmit`. Explicit submit validation can also run the mutation, so do not add such calls as a retry workaround. The helper does not manage serialized error state, cancellation, mutations submitted outside it, or network idempotency.
+
+## Handle unbound errors explicitly
+
+Use `mapMessageViolation` when the application deliberately binds a message-level rule to one or more fields. Match the message type and rule ID, then return relative initializer path arrays. The package keeps collection prefixes and resolves the message in its original override scope before routing. Never infer a target from ID spelling or English text.
+
+Render form issues: missing/malformed details and non-validation failures use the required fallback; unknown nonempty rule IDs retain their IDs. Message rules remain at form level unless mapped. Map-key violations and paths containing unrepresentable map keys also stay visible there. Do not force them onto a guessed control.
+
+## Verify behavior
+
+Typecheck the real form. Test client-invalid values preventing mutation, multiple server issues per field, form/fallback display, nested and oneof bindings, unchanged-value retry, corrected-value success, duplicate submit coalescing, and unrelated validators remaining effective. Confirm locale changes update stored errors without revalidation or a new request. Use mocked/disposable transport responses appropriate to the application's test setup.

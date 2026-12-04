@@ -1,0 +1,3 @@
+interface:
+  display_name: "Protovalidate Lingui ConnectRPC"
+  short_description: "Decode canonical ConnectRPC validation error details"

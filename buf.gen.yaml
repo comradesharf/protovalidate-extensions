@@ -9,6 +9,6 @@ plugins:
     include_imports: true
     opt:
       - target=ts
-      - map_imports=buf/validate/:#/
-  - local: [cargo, run, --quiet, --package, protoc-gen-protovalidate-lingui, --]
+      - map_imports=**:#/
+  - local: protoc-gen-protovalidate-lingui
     out: packages/test-location/generated

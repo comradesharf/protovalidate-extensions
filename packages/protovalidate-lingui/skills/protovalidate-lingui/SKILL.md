@@ -1,6 +1,6 @@
 ---
 name: protovalidate-lingui
-description: Integrate @protovalidate-extensions/protovalidate-lingui into TypeScript applications and Standard Schema forms, including Lingui extraction, translation, and plugin-generated message overrides. Use when installing, using, or troubleshooting this package.
+description: Integrate @protovalidate-extensions/protovalidate-lingui into TypeScript applications and Standard Schema forms, including Lingui extraction, translation, and plugin-generated message overrides. Use when installing or troubleshooting the core adapter and localization setup; dedicated integration skills cover manual error migration, TanStack submission handling, and ConnectRPC details.
 ---
 
 # Protovalidate Lingui

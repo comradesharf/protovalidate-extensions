@@ -1,0 +1,3 @@
+interface:
+  display_name: "Protovalidate Lingui TanStack Form"
+  short_description: "Wire validation IDs, form errors, and submit retries"
