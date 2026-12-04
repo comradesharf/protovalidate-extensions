@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="AgentCommitMessageProject"><![CDATA[{
+  "mode": "CUSTOM",
+  "instruction": "Use Conventional Commits:\n<type>(optional scope): <description>\n\nUse lowercase types: feat, fix, docs, refactor, perf, test,\nbuild, ci, chore, or revert.\nUse feat for new functionality and fix for bug fixes.\nMark breaking changes with ! before the colon.\nWrite a concise, imperative description.\nDo not use the branch name as the commit title.\nOutput only the commit message, without Markdown fences.\n\nExample:\nfeat(forms): add ConnectRPC validation error handling"
+}]]></component>
   <component name="VcsDirectoryMappings">
     <mapping directory="$PROJECT_DIR$" vcs="Git" />
   </component>
