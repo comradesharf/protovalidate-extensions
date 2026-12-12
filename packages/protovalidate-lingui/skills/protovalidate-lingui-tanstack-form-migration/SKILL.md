@@ -9,7 +9,7 @@ Preserve the application's existing framework, mutation tools, validation rules,
 
 ## Inspect the installed contract
 
-Read the installed package exports, declarations, peer dependencies, and README. Verify the chosen TanStack entry point exports `rejectWithFormErrors`, `submitWithFormErrors`, and `isValidationIssue`; a newer source checkout or skill does not prove an older installed package supports them. Upgrade the package with the application's package manager only as needed for this migration. Do not guess a minimum release number or upgrade unrelated dependencies. Keep React Form and Form Core compatible; this integration is tested on Form Core 1.33.5, not alpha APIs.
+Read the installed package exports, declarations, peer dependencies, and README. Verify the chosen TanStack entry point exports `rejectWithFormErrors`, `submitWithFormErrors`, and `isValidationIssue`; a newer source checkout or skill does not prove an older installed package supports them. Upgrade the package with the application's package manager only as needed for this migration. Do not guess a minimum release number or upgrade unrelated dependencies. Keep React Form and Form Core compatible; this integration is tested on React Form and Form Core 1.33.6, not alpha APIs.
 
 Find mutations inside `validators.onSubmitAsync`, returned `toFormErrors`/`toTanStackFormErrors` results, success-only submit handlers, server renderers using `errorMap.onSubmit`, and application-owned retry cleanup. Distinguish genuine local submit validators from server-error plumbing. Preserve intentional authentication, cancellation, transport retry, and other application error branches.
 
@@ -64,6 +64,8 @@ Translate each retained `issue.message` with the active Lingui instance during r
 
 Remove obsolete application-owned server cleanup when the helper replaces it; preserve unrelated cleanup. Disable submission while `isSubmitting || isValidating`, rather than relying solely on `!canSubmit`, which can block unchanged-value retries. Do not reset values, clear every error slot, or enable submission of invalid client values to force a retry. TanStack can clear `onServer` errors on edits or subsequent validation; this integration does not add persistence beyond that lifecycle.
 
+Pass the React `useForm` result directly to `submitWithFormErrors` and the callback's `formApi` directly to `rejectWithFormErrors`. The adapter identifies both through their shared store; no consumer wrapper, identity cast, or dummy validator is needed. Private signal ownership references stay out of serialization so TanStack Devtools can serialize submission failures. Only the current form attempt's signal is consumed.
+
 ## Verify the migrated consumer
 
 Typecheck the actual form without dummy submit validators or casts. Verify:
@@ -73,6 +75,7 @@ Typecheck the actual form without dummy submit validators or casts. Verify:
 - An unchanged-value retry works, replacement failures remove obsolete adapter errors, and corrected input can succeed.
 - Simultaneous helper calls send one mutation; submit metadata and unrelated validation remain intact.
 - Unexpected and success-callback errors reach the application's normal error boundary.
+- An actual React `useForm` consumer handles the extended/core identity difference, Devtools submission payloads serialize, and signals from another form or attempt still reject.
 - Stored issue IDs retranslate after locale changes without another request.
 
 Use the consumer's existing test tools and mocked/disposable transport. For broader manual mapping changes, see [the general migration skill](../protovalidate-lingui-migration/SKILL.md); for complete wiring, see [the integration skill](../protovalidate-lingui-tanstack-form/SKILL.md).
