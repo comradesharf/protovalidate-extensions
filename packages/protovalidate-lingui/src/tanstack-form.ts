@@ -52,6 +52,7 @@ export function toTanStackFormErrors<Desc extends DescMessage = DescMessage>(
 export { isValidationIssue } from "./violations.js";
 
 interface ErrorForm {
+  store: object;
   state: Pick<AnyFormApi["state"], "fieldMeta" | "errorMap">;
   getFieldMeta(
     ...args: Parameters<AnyFormApi["getFieldMeta"]>
@@ -65,12 +66,20 @@ interface ErrorForm {
 const pendingSubmissions = new WeakMap<object, Promise<void>>();
 
 class RejectedSubmission extends Error {
-  constructor(
-    readonly form: object,
-    readonly submission: Promise<void> | undefined,
-  ) {
+  #owner: object;
+  #submission: Promise<void> | undefined;
+
+  constructor(owner: object, submission: Promise<void> | undefined) {
     super("Submission rejected with server errors");
     this.name = "RejectedSubmission";
+    // TanStack forwards caught errors to Devtools. Keep circular form state and
+    // attempt references out of serialization, while retaining identity checks.
+    this.#owner = owner;
+    this.#submission = submission;
+  }
+
+  belongsTo(owner: object, submission: Promise<void>): boolean {
+    return this.#owner === owner && this.#submission === submission;
   }
 }
 
@@ -95,8 +104,8 @@ export function rejectWithFormErrors<Desc extends DescMessage>(
 ): never {
   // Include existing server errors because TanStack distributes a global error map
   // to every registered field, including fields absent from the new response.
-  const owned = adapterIssues.get(form) ?? new WeakSet<object>();
-  adapterIssues.set(form, owned);
+  const owned = adapterIssues.get(form.store) ?? new WeakSet<object>();
+  adapterIssues.set(form.store, owned);
   const fields: Record<string, unknown> = Object.create(null);
   const sources = new Map<string, "form" | "field" | undefined>();
   for (const name of Object.keys(form.state.fieldMeta)) {
@@ -127,11 +136,11 @@ export function rejectWithFormErrors<Desc extends DescMessage>(
       errorSourceMap: { ...previous.errorSourceMap, onServer: source },
     }));
   }
-  throw new RejectedSubmission(form, pendingSubmissions.get(form));
+  throw new RejectedSubmission(form.store, pendingSubmissions.get(form.store));
 }
 
-function withoutAdapterIssues(form: object, error: unknown): unknown {
-  const owned = adapterIssues.get(form);
+function withoutAdapterIssues(form: ErrorForm, error: unknown): unknown {
+  const owned = adapterIssues.get(form.store);
   if (!Array.isArray(error)) return error;
   const remaining = error.filter(
     (issue: unknown) =>
@@ -155,7 +164,10 @@ export function submitWithFormErrors<SubmitMeta>(
   },
   submitMeta?: SubmitMeta,
 ): Promise<void> {
-  const pending = pendingSubmissions.get(form);
+  // React useForm returns an extended wrapper around the callback's FormApi.
+  // Both expose the same store, which is stable across React renders.
+  const owner = form.store;
+  const pending = pendingSubmissions.get(owner);
   if (pending) return pending;
   const submission = Promise.resolve()
     .then(async () => {
@@ -186,13 +198,12 @@ export function submitWithFormErrors<SubmitMeta>(
       } catch (error) {
         if (
           !(error instanceof RejectedSubmission) ||
-          error.form !== form ||
-          error.submission !== submission
+          !error.belongsTo(owner, submission)
         )
           throw error;
       }
     })
-    .finally(() => pendingSubmissions.delete(form));
-  pendingSubmissions.set(form, submission);
+    .finally(() => pendingSubmissions.delete(owner));
+  pendingSubmissions.set(owner, submission);
   return submission;
 }

@@ -9,7 +9,7 @@ Use the root Standard Schema adapter for local validation and optional integrati
 
 ## Select the entry points and input type
 
-Inspect the installed exports, declarations, README, and peer versions. The integration targets TanStack Form v1, with retry behavior tested against Form Core 1.33.5; do not apply alpha APIs or assume a newer checkout's exports exist in an older installation. Keep React Form and Form Core versions aligned with the application's dependency setup.
+Inspect the installed exports, declarations, README, and peer versions. The integration targets TanStack Form v1, with retry behavior tested against React Form and Form Core 1.33.6; do not apply alpha APIs or assume a newer checkout's exports exist in an older installation. Keep React Form and Form Core versions aligned with the application's dependency setup.
 
 - Root: `createStandardSchemaInit` for initializer inputs, or `createStandardSchema` for complete protobuf messages.
 - `/connect/tanstack-form`: `toFormErrors`, `rejectWithFormErrors`, `isValidationIssue`, and `submitWithFormErrors` for caught ConnectRPC failures.
@@ -112,6 +112,8 @@ Retained server field errors can stop plain `handleSubmit()` before the submit h
 
 Keep the mutation in async `onSubmit` and success-only work after its mutation catch. Validation alone must never run mutations. `rejectWithFormErrors` uses TanStack's built-in `onServer` slot, then throws a private signal so TanStack records `isSubmitSuccessful: false`. `submitWithFormErrors` consumes only that form's signal for its current attempt. Unexpected exceptions, including navigation errors, still reject; retain the application's normal boundary error handling. Direct `handleSubmit()` also rejects handled server failures. TanStack may clear `onServer` errors during edits or later validation. The helper does not manage serialized error state, cancellation, mutations submitted outside it, or network idempotency.
 
+Pass the React `useForm` result directly to `submitWithFormErrors` and the callback's `formApi` directly to `rejectWithFormErrors`. The adapter identifies both through their shared store; no consumer wrapper, identity cast, or dummy validator is needed. Private signal ownership references stay out of serialization so TanStack Devtools can serialize submission failures. Only the current form attempt's signal is consumed.
+
 ## Handle unbound errors explicitly
 
 Use `mapMessageViolation` when the application deliberately binds a message-level rule to one or more fields. Match the message type and rule ID, then return relative initializer path arrays. The package keeps collection prefixes and resolves the message in its original override scope before routing. Never infer a target from ID spelling or English text.
@@ -120,6 +122,6 @@ Render form issues: missing/malformed details and non-validation failures use th
 
 ## Verify behavior
 
-Typecheck the real form. Test client-invalid values preventing mutation, multiple server issues per field, form/fallback display, nested and oneof bindings, unchanged-value retry, corrected-value success, duplicate submit coalescing, and unrelated validators remaining effective. Confirm locale changes update stored errors without revalidation or a new request. Use mocked/disposable transport responses appropriate to the application's test setup.
+Typecheck the real form. Use an actual React `useForm` regression consumer; Core-only `FormApi` tests cannot reproduce the wrapper identity difference. Serialize Devtools submission payloads and check cross-form/attempt isolation. Test client-invalid values preventing mutation, multiple server issues per field, form/fallback display, nested and oneof bindings, unchanged-value retry, corrected-value success, duplicate submit coalescing, and unrelated validators remaining effective. Confirm locale changes update stored errors without revalidation or a new request. Use mocked/disposable transport responses appropriate to the application's test setup.
 
 For an existing submit-validator integration, follow [the dedicated migration skill](../protovalidate-lingui-tanstack-form-migration/SKILL.md).
