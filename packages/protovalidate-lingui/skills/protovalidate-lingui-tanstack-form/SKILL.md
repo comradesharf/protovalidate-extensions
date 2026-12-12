@@ -12,8 +12,8 @@ Use the root Standard Schema adapter for local validation and optional integrati
 Inspect the installed exports, declarations, README, and peer versions. The integration targets TanStack Form v1, with retry behavior tested against Form Core 1.33.5; do not apply alpha APIs or assume a newer checkout's exports exist in an older installation. Keep React Form and Form Core versions aligned with the application's dependency setup.
 
 - Root: `createStandardSchemaInit` for initializer inputs, or `createStandardSchema` for complete protobuf messages.
-- `/connect/tanstack-form`: `toFormErrors` plus `submitWithFormErrors` for caught ConnectRPC failures.
-- `/tanstack-form`: `toTanStackFormErrors` plus `submitWithFormErrors` for already normalized issues, without requiring ConnectRPC.
+- `/connect/tanstack-form`: `toFormErrors`, `rejectWithFormErrors`, `isValidationIssue`, and `submitWithFormErrors` for caught ConnectRPC failures.
+- `/tanstack-form`: `toTanStackFormErrors`, `rejectWithFormErrors`, `isValidationIssue`, and `submitWithFormErrors` for already normalized issues, without requiring ConnectRPC.
 
 ConnectRPC and Form Core are optional peers. Do not add React, TanStack Query, or ConnectRPC when the requested use does not require them. The core adapter needs no form-library integration dependency.
 
@@ -22,6 +22,8 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import { createStandardSchemaInit } from "@protovalidate-extensions/protovalidate-lingui";
 import {
   toFormErrors,
+  rejectWithFormErrors,
+  isValidationIssue,
   submitWithFormErrors,
 } from "@protovalidate-extensions/protovalidate-lingui/connect/tanstack-form";
 
@@ -36,20 +38,20 @@ const form = useForm({
   defaultValues,
   validators: {
     onChange: schema,
-    onSubmitAsync: async ({ value }) => {
-      try {
-        await mutation.mutateAsync(value);
-        return undefined;
-      } catch (error) {
-        return toFormErrors(error, {
+  },
+  onSubmit: async ({ value, formApi }) => {
+    try {
+      await mutation.mutateAsync(value);
+    } catch (error) {
+      rejectWithFormErrors(
+        formApi,
+        toFormErrors(error, {
           schema: CreateProjectRequestSchema,
           messages,
           fallback: submitErrorMessage,
-        });
-      }
-    },
-  },
-  onSubmit: async () => {
+        }),
+      );
+    }
     await navigate({ to: ".." });
   },
 });
@@ -75,7 +77,9 @@ Use the active Lingui instance from `useLingui()` in the rendering component:
 }
 ```
 
-Render server form issues from `state.errorMap.onSubmit` using the same ID-based approach. Standard Schema form errors for other events can instead be records of issue arrays; respect the event's inferred type. If custom validators return strings or other objects, retain their existing rendering paths.
+For server-only arrays, narrow an unknown value with `Array.isArray(value)` and `value.filter(isValidationIssue)`. The guard requires `target`; Standard Schema client issues can lack it, so preserve their renderer rather than filtering every error through this guard. No dummy submit validator or consumer cast is needed.
+
+Render server form issues from `state.errorMap.onServer` using the same ID-based approach. Standard Schema form errors for other events can instead be records of issue arrays; respect the event's inferred type. If custom validators return strings or other objects, retain their existing rendering paths.
 
 Do not translate inside validators or keep only the first violation. Override descriptors and fallback descriptors must have IDs; their interpolation values are not carried. Supply catalog entries and normal extraction/loading for every displayed ID.
 
@@ -104,9 +108,9 @@ Use this DOM boundary with the application's form instance:
 </form>
 ```
 
-Retained server field errors can stop plain `handleSubmit()` before `onSubmitAsync` runs again. The helper clears only its own previous submit issue objects, preserves other validators, forwards optional submit metadata, and coalesces concurrent calls. Avoid disabling retry solely through `!canSubmit`, resetting values, or clearing unrelated error maps.
+Retained server field errors can stop plain `handleSubmit()` before the submit handler runs again. The helper clears only its own previous `onServer` issue objects, preserves other validators, forwards optional submit metadata, and coalesces concurrent calls. Avoid disabling retry solely through `!canSubmit`, resetting values, or clearing unrelated error maps.
 
-Keep the mutation exclusively in `onSubmitAsync`; success-only work belongs in `onSubmit`. Explicit submit validation can also run the mutation, so do not add such calls as a retry workaround. The helper does not manage serialized error state, cancellation, mutations submitted outside it, or network idempotency.
+Keep the mutation in async `onSubmit` and success-only work after its mutation catch. Validation alone must never run mutations. `rejectWithFormErrors` uses TanStack's built-in `onServer` slot, then throws a private signal so TanStack records `isSubmitSuccessful: false`. `submitWithFormErrors` consumes only that form's signal for its current attempt. Unexpected exceptions, including navigation errors, still reject; retain the application's normal boundary error handling. Direct `handleSubmit()` also rejects handled server failures. TanStack may clear `onServer` errors during edits or later validation. The helper does not manage serialized error state, cancellation, mutations submitted outside it, or network idempotency.
 
 ## Handle unbound errors explicitly
 
@@ -117,3 +121,5 @@ Render form issues: missing/malformed details and non-validation failures use th
 ## Verify behavior
 
 Typecheck the real form. Test client-invalid values preventing mutation, multiple server issues per field, form/fallback display, nested and oneof bindings, unchanged-value retry, corrected-value success, duplicate submit coalescing, and unrelated validators remaining effective. Confirm locale changes update stored errors without revalidation or a new request. Use mocked/disposable transport responses appropriate to the application's test setup.
+
+For an existing submit-validator integration, follow [the dedicated migration skill](../protovalidate-lingui-tanstack-form-migration/SKILL.md).

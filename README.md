@@ -256,6 +256,7 @@ permissions:
       - protovalidate-lingui
       - protovalidate-lingui-migration
       - protovalidate-lingui-tanstack-form
+      - protovalidate-lingui-tanstack-form-migration
       - protovalidate-lingui-connectrpc
 skills:
   dirs:

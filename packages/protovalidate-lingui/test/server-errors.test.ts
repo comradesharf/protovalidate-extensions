@@ -39,11 +39,14 @@ import { toFormErrors } from "../src/connect/tanstack-form.js";
 import {
   toTanStackFormErrors,
   submitWithFormErrors,
+  rejectWithFormErrors,
+  isValidationIssue,
   type FormErrors,
 } from "../src/tanstack-form.js";
 import {
   violationsToIssues,
   type ViolationOptions,
+  type ValidationIssue,
 } from "../src/violations.js";
 
 // Keep the test form type finite: TanStack DeepKeys cannot expand recursive TS types.
@@ -653,14 +656,10 @@ describe("submission retries", () => {
         defaultValues: { displayName: "Alice" } as MessageInitShape<
           typeof schema
         >,
-        validators: {
-          onSubmitAsync: async () => {
-            calls++;
-            if (calls === 1) return toFormErrors(initialError, options);
-            return undefined;
-          },
-        },
-        onSubmit: () => {
+        onSubmit: async ({ formApi }) => {
+          calls++;
+          if (calls === 1)
+            rejectWithFormErrors(formApi, toFormErrors(initialError, options));
           submitted++;
         },
       });
@@ -672,9 +671,17 @@ describe("submission retries", () => {
         expect(calls).toBe(1);
         expect(submitted).toBe(0);
         expect(form.state.isSubmitting).toBe(false);
+        expect(form.state.isSubmitted).toBe(false);
+        expect(form.state.isSubmitSuccessful).toBe(false);
+        expect(form.state.errorMap.onSubmit).toBeUndefined();
+        if (field.state.meta.errors.length) {
+          expect(field.state.meta.errorMap.onServer).toHaveLength(1);
+          expect(field.state.meta.errorMap.onSubmit).toBeUndefined();
+        }
         await submitWithFormErrors(form);
         expect(calls).toBe(2);
         expect(submitted).toBe(1);
+        expect(form.state.isSubmitSuccessful).toBe(true);
         expect(form.state.isValid).toBe(true);
         expect(field.state.meta.errors).toEqual([]);
       } finally {
@@ -690,17 +697,16 @@ describe("submission retries", () => {
         displayName: "Alice",
         contact: { case: "emailAddress", value: "alice@example.com" },
       } as MessageInitShape<typeof schema>,
-      validators: {
-        onSubmitAsync: async () => {
-          calls++;
-          if (calls < 3)
-            return toFormErrors(
+      onSubmit: async ({ formApi }) => {
+        calls++;
+        if (calls < 3)
+          rejectWithFormErrors(
+            formApi,
+            toFormErrors(
               wire([violation([{ fieldNumber: calls === 1 ? 1 : 6 }])]),
               options,
-            );
-        },
-      },
-      onSubmit: () => {
+            ),
+          );
         submitted++;
       },
     });
@@ -792,13 +798,9 @@ test("concurrent submissions are coalesced and metadata is forwarded", async () 
   const form = new FormApi({
     defaultValues: { displayName: "Alice" },
     onSubmitMeta: "default",
-    validators: {
-      onSubmitAsync: async () => {
-        calls++;
-        await gate;
-      },
-    },
-    onSubmit: ({ meta }) => {
+    onSubmit: async ({ meta }) => {
+      calls++;
+      await gate;
       metadata.push(meta);
     },
   });
@@ -822,10 +824,8 @@ test("retry preserves unrelated errors and local validation still prevents the m
   let calls = 0;
   const form = new FormApi({
     defaultValues: { displayName: "Alice" },
-    validators: {
-      onSubmitAsync: async () => {
-        calls++;
-      },
+    onSubmit: async () => {
+      calls++;
     },
   });
   const unmount = form.mount();
@@ -850,14 +850,17 @@ test("retry preserves unrelated errors and local validation still prevents the m
 test("a form-level fallback is stored as an issue array for render-time translation", async () => {
   const form = new FormApi({
     defaultValues: {},
-    validators: {
-      onSubmitAsync: () => toFormErrors(new Error("network"), options),
+    onSubmit: async ({ formApi }) => {
+      rejectWithFormErrors(
+        formApi,
+        toFormErrors(new Error("network"), options),
+      );
     },
   });
   const unmount = form.mount();
   try {
     await submitWithFormErrors(form);
-    expect(form.state.errorMap.onSubmit).toEqual([fallback]);
+    expect<unknown>(form.state.errorMap.onServer).toEqual([fallback]);
   } finally {
     unmount();
   }
@@ -940,11 +943,9 @@ test("the retry helper preserves another validator's submit issues", async () =>
   let calls = 0;
   const form = new FormApi({
     defaultValues: { displayName: "Alice" } as MessageInitShape<typeof schema>,
-    validators: {
-      onSubmitAsync: () => {
-        calls++;
-        return toFormErrors(new Error(), options);
-      },
+    onSubmit: async ({ formApi }) => {
+      calls++;
+      rejectWithFormErrors(formApi, toFormErrors(new Error(), options));
     },
   });
   const unmount = form.mount();
@@ -958,7 +959,7 @@ test("the retry helper preserves another validator's submit issues", async () =>
       errorSourceMap: { ...previous.errorSourceMap, onSubmit: "form" },
     }));
     await submitWithFormErrors(form);
-    expect(name.state.meta.errors).toEqual([foreign]);
+    expect<unknown>(name.state.meta.errors).toEqual([foreign]);
     expect(calls).toBe(0);
   } finally {
     unmountName();
@@ -978,11 +979,9 @@ test("client schema errors prevent mutation and a corrected initializer can subm
       onChange: createStandardSchemaInit(schema, {
         messages: options.messages,
       }),
-      onSubmitAsync: async () => {
-        calls++;
-      },
     },
-    onSubmit: () => {
+    onSubmit: async () => {
+      calls++;
       submitted++;
     },
   });
@@ -1000,5 +999,196 @@ test("client schema errors prevent mutation and a corrected initializer can subm
   } finally {
     unmountName();
     unmount();
+  }
+});
+
+test("explicit submit validation does not perform a mutation", async () => {
+  let calls = 0;
+  const form = new FormApi({
+    defaultValues: { displayName: "Alice" },
+    onSubmit: async () => {
+      calls++;
+    },
+  });
+  const unmount = form.mount();
+  try {
+    await form.validate("submit");
+    expect(calls).toBe(0);
+    await submitWithFormErrors(form);
+    expect(calls).toBe(1);
+  } finally {
+    unmount();
+  }
+});
+
+for (const stage of ["mutation", "navigation"] as const) {
+  test(`unexpected ${stage} errors propagate and release the pending submission`, async () => {
+    const failure = new Error(stage);
+    let calls = 0;
+    const form = new FormApi({
+      defaultValues: {},
+      onSubmit: async () => {
+        calls++;
+        if (stage === "mutation") throw failure;
+        await Promise.resolve();
+        throw failure;
+      },
+    });
+    const unmount = form.mount();
+    try {
+      await expect(submitWithFormErrors(form)).rejects.toBe(failure);
+      expect(form.state.isSubmitting).toBe(false);
+      expect(form.state.isSubmitSuccessful).toBe(false);
+      await expect(submitWithFormErrors(form)).rejects.toBe(failure);
+      expect(calls).toBe(2);
+    } finally {
+      unmount();
+    }
+  });
+}
+
+test("direct handleSubmit rejects handled server failures", async () => {
+  const form = new FormApi({
+    defaultValues: {},
+    onSubmit: async ({ formApi }) => {
+      rejectWithFormErrors(formApi, toFormErrors(new Error(), options));
+    },
+  });
+  const unmount = form.mount();
+  try {
+    await expect(form.handleSubmit()).rejects.toBeDefined();
+    expect(form.state.isSubmitSuccessful).toBe(false);
+    expect<unknown>(form.state.errorMap.onServer).toEqual([fallback]);
+  } finally {
+    unmount();
+  }
+});
+
+test("native field validation clears onServer errors on edit", async () => {
+  const form = new FormApi({
+    defaultValues: { displayName: "Alice" } as MessageInitShape<typeof schema>,
+    validators: {
+      onChange: ({ value }) =>
+        value.displayName && value.displayName.length >= 3
+          ? undefined
+          : "name.short",
+    },
+    onSubmit: async ({ formApi }) => {
+      const errors = toFormErrors(
+        wire([violation([{ fieldNumber: 1 }])]),
+        options,
+      );
+      errors.form = [fallback];
+      rejectWithFormErrors(formApi, errors);
+    },
+  });
+  const unmount = form.mount();
+  const field = new FieldApi({
+    form,
+    name: "displayName",
+    validators: {
+      onChange: ({ value }) =>
+        value && value.length >= 3 ? undefined : "name.short",
+    },
+  });
+  const unmountField = field.mount();
+  try {
+    await submitWithFormErrors(form);
+    expect(field.state.meta.errorMap.onServer).toHaveLength(1);
+    expect<unknown>(form.state.errorMap.onServer).toEqual([fallback]);
+    field.handleChange("Alice edited");
+    expect(field.state.meta.errorMap.onServer).toBeUndefined();
+    expect(form.state.errorMap.onServer).toBeUndefined();
+  } finally {
+    unmountField();
+    unmount();
+  }
+});
+
+test("server registration and retry cleanup preserve foreign errors", async () => {
+  const foreign = { message: "foreign", target: "field" as const };
+  const form = new FormApi({
+    defaultValues: { displayName: "Alice" } as MessageInitShape<typeof schema>,
+  });
+  const unmount = form.mount();
+  const field = new FieldApi({ form, name: "displayName" });
+  const unmountField = field.mount();
+  try {
+    form.setFieldMeta("displayName", (previous) => ({
+      ...previous,
+      errorMap: {
+        ...previous.errorMap,
+        onServer: [foreign],
+        onSubmit: [foreign],
+      },
+      errorSourceMap: {
+        ...previous.errorSourceMap,
+        onServer: "field",
+        onSubmit: "field",
+      },
+    }));
+    const grouped = toFormErrors(
+      wire([violation([{ fieldNumber: 1 }])]),
+      options,
+    );
+    expect(() => rejectWithFormErrors(form, grouped)).toThrow();
+    expect<unknown>(field.state.meta.errorMap.onServer).toEqual([
+      foreign,
+      ...grouped.fields.displayName!,
+    ]);
+    expect(field.state.meta.errorSourceMap.onServer).toBe("field");
+    // Observe cleanup before TanStack's own validation lifecycle can clear errors.
+    const originalSubmit = form.handleSubmit;
+    form.handleSubmit = async () => {
+      expect<unknown>(field.state.meta.errorMap.onServer).toEqual([foreign]);
+      expect<unknown>(field.state.meta.errorMap.onSubmit).toEqual([foreign]);
+    };
+    await submitWithFormErrors(form);
+    form.handleSubmit = originalSubmit;
+  } finally {
+    unmountField();
+    unmount();
+  }
+});
+
+test("the issue guard narrows normalized server issues and rejects other shapes", () => {
+  const value: unknown = {
+    message: "server.failed",
+    target: "field",
+    path: ["members", 2],
+  };
+  expect(isValidationIssue(value)).toBe(true);
+  if (isValidationIssue(value))
+    expectTypeOf(value).toEqualTypeOf<ValidationIssue>();
+  for (const invalid of [
+    null,
+    "error",
+    {},
+    { message: "client" },
+    { message: 1, target: "form" },
+    { message: "x", target: "other" },
+    { message: "x", target: "field", path: [{}] },
+    { message: "x", target: "field", path: [NaN] },
+  ]) {
+    expect(isValidationIssue(invalid)).toBe(false);
+  }
+});
+
+test("a failure signal for another form is not swallowed", async () => {
+  const other = new FormApi({ defaultValues: {} });
+  const form = new FormApi({
+    defaultValues: {},
+    onSubmit: async () => {
+      rejectWithFormErrors(other, toFormErrors(new Error(), options));
+    },
+  });
+  const unmountOther = other.mount();
+  const unmount = form.mount();
+  try {
+    await expect(submitWithFormErrors(form)).rejects.toBeInstanceOf(Error);
+    expect(form.state.isSubmitSuccessful).toBe(false);
+  } finally {
+    unmount();
+    unmountOther();
   }
 });
