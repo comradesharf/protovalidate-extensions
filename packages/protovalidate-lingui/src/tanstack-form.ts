@@ -7,7 +7,7 @@ export interface FormErrors<Desc extends DescMessage = DescMessage> {
   fields: Partial<Record<DeepKeys<MessageInitShape<Desc>>, ValidationIssue[]>>;
 }
 
-const adapterIssues = new WeakSet<object>();
+const adapterIssues = new WeakMap<object, WeakSet<object>>();
 
 function fieldName(path?: FieldPathSegments): string | undefined {
   if (!path?.length) return undefined;
@@ -39,7 +39,6 @@ export function toTanStackFormErrors<Desc extends DescMessage = DescMessage>(
   const form: ValidationIssue[] = [];
   const fields: Record<string, ValidationIssue[]> = Object.create(null);
   for (const issue of issues) {
-    adapterIssues.add(issue);
     const name = issue.target === "field" ? fieldName(issue.path) : undefined;
     if (name === undefined) form.push(issue);
     else (fields[name] ??= []).push(issue);
@@ -50,13 +49,93 @@ export function toTanStackFormErrors<Desc extends DescMessage = DescMessage>(
   };
 }
 
+export { isValidationIssue } from "./violations.js";
+
+interface ErrorForm {
+  state: Pick<AnyFormApi["state"], "fieldMeta" | "errorMap">;
+  getFieldMeta(
+    ...args: Parameters<AnyFormApi["getFieldMeta"]>
+  ): ReturnType<AnyFormApi["getFieldMeta"]>;
+  setFieldMeta(
+    ...args: Parameters<AnyFormApi["setFieldMeta"]>
+  ): ReturnType<AnyFormApi["setFieldMeta"]>;
+  setErrorMap(...args: Parameters<AnyFormApi["setErrorMap"]>): void;
+}
+
 const pendingSubmissions = new WeakMap<object, Promise<void>>();
 
-function withoutAdapterIssues(error: unknown): unknown {
+class RejectedSubmission extends Error {
+  constructor(
+    readonly form: object,
+    readonly submission: Promise<void> | undefined,
+  ) {
+    super("Submission rejected with server errors");
+    this.name = "RejectedSubmission";
+  }
+}
+
+function appendIssues(
+  previous: unknown,
+  issues: readonly ValidationIssue[],
+): unknown {
+  if (!issues.length) return previous;
+  const existing =
+    previous === undefined
+      ? []
+      : Array.isArray(previous)
+        ? previous
+        : [previous];
+  return [...existing, ...issues];
+}
+
+/** Apply server errors and reject the handler. Submit through submitWithFormErrors. */
+export function rejectWithFormErrors<Desc extends DescMessage>(
+  form: ErrorForm,
+  errors: FormErrors<Desc>,
+): never {
+  // Include existing server errors because TanStack distributes a global error map
+  // to every registered field, including fields absent from the new response.
+  const owned = adapterIssues.get(form) ?? new WeakSet<object>();
+  adapterIssues.set(form, owned);
+  const fields: Record<string, unknown> = Object.create(null);
+  const sources = new Map<string, "form" | "field" | undefined>();
+  for (const name of Object.keys(form.state.fieldMeta)) {
+    const meta = form.getFieldMeta(name);
+    fields[name] = meta?.errorMap.onServer;
+    if (fields[name] !== undefined)
+      sources.set(name, meta?.errorSourceMap.onServer);
+  }
+  for (const [name, issues] of Object.entries(
+    errors.fields as Record<string, ValidationIssue[] | undefined>,
+  )) {
+    if (!issues) continue;
+    for (const issue of issues) owned.add(issue);
+    fields[name] = appendIssues(fields[name], issues);
+  }
+  for (const issue of errors.form ?? []) owned.add(issue);
+  form.setErrorMap({
+    onServer: {
+      fields,
+      form: appendIssues(form.state.errorMap.onServer, errors.form ?? []),
+    },
+  });
+  // Distribution labels all fields as form-sourced. Keep existing provenance
+  // for unrelated server errors that were merged into this response.
+  for (const [name, source] of sources) {
+    form.setFieldMeta(name, (previous) => ({
+      ...previous,
+      errorSourceMap: { ...previous.errorSourceMap, onServer: source },
+    }));
+  }
+  throw new RejectedSubmission(form, pendingSubmissions.get(form));
+}
+
+function withoutAdapterIssues(form: object, error: unknown): unknown {
+  const owned = adapterIssues.get(form);
   if (!Array.isArray(error)) return error;
   const remaining = error.filter(
     (issue: unknown) =>
-      typeof issue !== "object" || issue === null || !adapterIssues.has(issue),
+      typeof issue !== "object" || issue === null || !owned?.has(issue),
   );
   return remaining.length === error.length
     ? error
@@ -70,15 +149,8 @@ function withoutAdapterIssues(error: unknown): unknown {
  * Preserves other validators' errors and coalesces concurrent calls for this form.
  */
 export function submitWithFormErrors<SubmitMeta>(
-  form: {
-    state: Pick<AnyFormApi["state"], "isSubmitting" | "fieldMeta" | "errorMap">;
-    getFieldMeta(
-      ...args: Parameters<AnyFormApi["getFieldMeta"]>
-    ): ReturnType<AnyFormApi["getFieldMeta"]>;
-    setFieldMeta(
-      ...args: Parameters<AnyFormApi["setFieldMeta"]>
-    ): ReturnType<AnyFormApi["setFieldMeta"]>;
-    setErrorMap(...args: Parameters<AnyFormApi["setErrorMap"]>): void;
+  form: ErrorForm & {
+    state: ErrorForm["state"] & Pick<AnyFormApi["state"], "isSubmitting">;
     handleSubmit(submitMeta?: SubmitMeta): Promise<void>;
   },
   submitMeta?: SubmitMeta,
@@ -90,23 +162,35 @@ export function submitWithFormErrors<SubmitMeta>(
       if (form.state.isSubmitting) return;
       for (const name of Object.keys(form.state.fieldMeta)) {
         const meta = form.getFieldMeta(name);
-        if (meta?.errorSourceMap.onSubmit !== "form") continue;
-        const error = withoutAdapterIssues(meta.errorMap.onSubmit);
-        if (error !== meta.errorMap.onSubmit) {
+        if (!meta) continue;
+        const error = withoutAdapterIssues(form, meta.errorMap.onServer);
+        if (error !== meta.errorMap.onServer) {
           form.setFieldMeta(name, (previous) => ({
             ...previous,
-            errorMap: { ...previous.errorMap, onSubmit: error },
+            errorMap: { ...previous.errorMap, onServer: error },
             errorSourceMap: {
               ...previous.errorSourceMap,
-              onSubmit: error === undefined ? undefined : "form",
+              onServer:
+                error === undefined
+                  ? undefined
+                  : previous.errorSourceMap.onServer,
             },
           }));
         }
       }
-      const error = withoutAdapterIssues(form.state.errorMap.onSubmit);
-      if (error !== form.state.errorMap.onSubmit)
-        form.setErrorMap({ onSubmit: error });
-      await form.handleSubmit(submitMeta);
+      const error = withoutAdapterIssues(form, form.state.errorMap.onServer);
+      if (error !== form.state.errorMap.onServer)
+        form.setErrorMap({ onServer: error });
+      try {
+        await form.handleSubmit(submitMeta);
+      } catch (error) {
+        if (
+          !(error instanceof RejectedSubmission) ||
+          error.form !== form ||
+          error.submission !== submission
+        )
+          throw error;
+      }
     })
     .finally(() => pendingSubmissions.delete(form));
   pendingSubmissions.set(form, submission);

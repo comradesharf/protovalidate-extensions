@@ -3,7 +3,11 @@ import { connectErrorToIssues } from "../connect.js";
 import { toTanStackFormErrors, type FormErrors } from "../tanstack-form.js";
 import type { ViolationOptions } from "../violations.js";
 
-export { submitWithFormErrors } from "../tanstack-form.js";
+export {
+  submitWithFormErrors,
+  rejectWithFormErrors,
+  isValidationIssue,
+} from "../tanstack-form.js";
 export type { FormErrors } from "../tanstack-form.js";
 export type {
   ViolationOptions,

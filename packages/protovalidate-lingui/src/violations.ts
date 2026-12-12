@@ -30,6 +30,23 @@ export interface ValidationIssue extends StandardSchemaV1.Issue {
   readonly target: "form" | "field";
 }
 
+/** Recognize normalized issues without assuming other validators use this shape. */
+export function isValidationIssue(value: unknown): value is ValidationIssue {
+  if (typeof value !== "object" || value === null) return false;
+  const issue = value as Record<string, unknown>;
+  return (
+    typeof issue.message === "string" &&
+    (issue.target === "form" || issue.target === "field") &&
+    (issue.path === undefined ||
+      (Array.isArray(issue.path) &&
+        issue.path.every(
+          (segment: unknown) =>
+            typeof segment === "string" ||
+            (typeof segment === "number" && Number.isFinite(segment)),
+        )))
+  );
+}
+
 export interface MessageViolationContext {
   readonly messageType: string;
   readonly schema: DescMessage;
