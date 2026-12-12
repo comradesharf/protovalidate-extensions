@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/comradesharf/protovalidate-extensions/compare/v1.2.1...v1.2.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **tanstack-form:** support React Form submissions ([#10](https://github.com/comradesharf/protovalidate-extensions/issues/10)) ([57731c3](https://github.com/comradesharf/protovalidate-extensions/commit/57731c3a3fd48e3166de51190a360cd0b8c19cf0))
+
 ## [1.2.1](https://github.com/comradesharf/protovalidate-extensions/compare/v1.2.0...v1.2.1) (2026-12-12)
 
 ### Bug Fixes
