@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/comradesharf/protovalidate-extensions/compare/v1.2.0...v1.2.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **tanstack-form:** handle server errors in submit handlers ([#8](https://github.com/comradesharf/protovalidate-extensions/issues/8)) ([b539c36](https://github.com/comradesharf/protovalidate-extensions/commit/b539c3667498c5273e9c6a2d71756e1aff0aa8fd))
+
 ## [1.2.0](https://github.com/comradesharf/protovalidate-extensions/compare/v1.1.0...v1.2.0) (2026-12-04)
 
 ### Features
