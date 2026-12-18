@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/comradesharf/protovalidate-extensions/compare/v1.2.2...v1.3.0) (2026-12-18)
+
+
+### Features
+
+* route CEL violations to annotated paths and form validation ([#12](https://github.com/comradesharf/protovalidate-extensions/issues/12)) ([d267ca8](https://github.com/comradesharf/protovalidate-extensions/commit/d267ca88f14cfbf8f4942abfd063fb08ab815a8b))
+
 ## [1.2.2](https://github.com/comradesharf/protovalidate-extensions/compare/v1.2.1...v1.2.2) (2026-12-12)
 
 ### Bug Fixes
