@@ -73,6 +73,8 @@ deps:
   - buf.build/bufbuild/protovalidate
 ```
 
+To display a request-level CEL error under one or more nested inputs, [route violations with protobuf options](packages/protovalidate-lingui/README.md#route-cel-violations-to-fields). Both local validation and canonical ConnectRPC errors use these paths.
+
 ## Generate Protobuf types and Lingui messages
 
 Configure both generators in your application's `buf.gen.yaml`:
@@ -278,7 +280,14 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The adapter tests cover validation, message overrides, and transport integrations. The Rust generator tests cover message extraction and generated override types.
+The adapter tests cover validation, message overrides, and transport integrations. The Rust generator tests cover message extraction, generated override types and violation path diagnostics.
+
+To refresh the annotation descriptors and routing fixture, install Buf and `protoc-gen-es` 2.17.0 on your PATH. Use `validate.proto` from `buf.build/bufbuild/protovalidate` (tested with commit `511051f7f4374c3ca873b53ae68a9288`). The script also runs the local Lingui plugin to validate the fixture.
+
+```sh
+cargo build --locked
+python3 scripts/generate-routing.py /path/to/buf/validate/validate.proto
+```
 
 ## Releases
 

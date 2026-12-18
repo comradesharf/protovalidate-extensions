@@ -1,6 +1,7 @@
 //! Protoc/Buf plugin generating extractable Lingui descriptors for custom CEL rules.
 
 mod override_types;
+mod paths;
 #[cfg(test)]
 mod tests;
 
@@ -63,6 +64,13 @@ fn generate_files(request: CodeGeneratorRequest) -> Result<Vec<GeneratedFile>> {
         if !selected.contains(file.name.as_deref().unwrap_or_default()) {
             continue;
         }
+        paths::validate(&pool, message).with_context(|| {
+            format!(
+                "{}: {}",
+                file.name.as_deref().unwrap_or_default(),
+                message.full_name()
+            )
+        })?;
         let filename = output_filename(file.name.as_deref().unwrap_or_default())?;
         roots
             .entry(filename.clone())

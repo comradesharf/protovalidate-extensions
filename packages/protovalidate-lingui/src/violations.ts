@@ -16,8 +16,9 @@ import {
   type FieldPath,
 } from "@bufbuild/protovalidate/gen/buf/validate/validate_pb.js";
 import {
+  mappedIssues,
   overrideId,
-  violationToIssue,
+  initializerPath,
   type MessageOverrides,
 } from "./issues.js";
 
@@ -271,11 +272,8 @@ export function violationsToIssues<Desc extends DescMessage>(
       unusable = true;
       continue;
     }
-    const issue = violationToIssue(
-      { field: resolved.path, ruleId: violation.ruleId },
-      options.messages,
-    );
-    const path = (issue.path ?? []) as FieldPathSegments;
+    const source = { field: resolved.path, ruleId: violation.ruleId };
+    const path = initializerPath(source.field);
     const mapping =
       resolved.message &&
       options.mapMessageViolation?.({
@@ -317,15 +315,19 @@ export function violationsToIssues<Desc extends DescMessage>(
       unusable = true;
       continue;
     }
-    // A message rule's dictionary is the child $fields.$message scope, even if a
-    // containing field has an identically named rule. Explicit mapping selects it.
-    const message = isMessageRule
-      ? overrideId(
-          { field: resolved.path, ruleId: violation.ruleId },
-          options.messages,
-          true,
-        )
-      : issue.message;
+    if (!mapping && resolved.message && !violation.forKey) {
+      const mapped = mappedIssues(
+        isMessageRule ? resolved.message : lastField,
+        source,
+        path,
+        options.messages,
+      );
+      if (mapped) {
+        for (const issue of mapped) issues.push({ ...issue, target: "field" });
+        continue;
+      }
+    }
+    const message = overrideId(source, options.messages, isMessageRule);
     if (mapping) {
       if (
         !mapping.fields.length ||

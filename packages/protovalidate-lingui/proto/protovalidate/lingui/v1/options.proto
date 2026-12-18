@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package protovalidate.lingui.v1;
+
+import "google/protobuf/descriptor.proto";
+
+message ViolationPath {
+  // ID of a CEL rule declared on this message, field, item or map value.
+  string rule_id = 1;
+  // Nonempty dotted protobuf field names relative to the failing instance.
+  repeated string paths = 2;
+}
+
+message FieldOptions {
+  repeated ViolationPath violation_path = 1;
+}
+
+message MessageOptions {
+  repeated ViolationPath violation_path = 1;
+}
+
+extend google.protobuf.FieldOptions {
+  FieldOptions field = 51234789;
+}
+
+extend google.protobuf.MessageOptions {
+  MessageOptions message = 51234789;
+}

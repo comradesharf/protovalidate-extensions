@@ -1,6 +1,6 @@
 ---
 name: protovalidate-lingui
-description: Integrate @protovalidate-extensions/protovalidate-lingui into TypeScript applications and Standard Schema forms, including Lingui extraction, translation, and plugin-generated message overrides. Use when installing or troubleshooting the core adapter and localization setup; dedicated integration skills cover manual error migration, TanStack submission handling, and ConnectRPC details.
+description: Integrate @protovalidate-extensions/protovalidate-lingui into TypeScript applications and Standard Schema forms, including declarative violation_path mappings for CEL rules, Lingui extraction, translation, and generated message overrides. Use when installing or troubleshooting the core adapter and localization setup; dedicated integration skills cover manual error migration, TanStack submission handling, and ConnectRPC details.
 ---
 
 # Protovalidate Lingui
@@ -52,7 +52,11 @@ Unmapped validation issues use `violation.ruleId`. Overrides return the descript
 
 For field-specific wording or automatically generated translation IDs, use `msg` descriptors and the plugin-generated override type. Read [references/message-overrides.md](references/message-overrides.md) when adding overrides or configuring generation. `msg`/`defineMessage` returns a descriptor; `t` returns a translated string and is not an override descriptor.
 
-Issue paths use JavaScript field names, numeric list indices, and map keys. Oneof member paths use `[oneofName, "value"]`; message-level issues omit the path. Preserve these paths when wiring the form UI.
+Issue paths use JavaScript field names, numeric list indices, and map keys. Oneof member paths use `[oneofName, "value"]`. Unmapped root message issues omit the path. Nested message issues retain their instance prefix. Preserve these paths when wiring the form UI.
+
+## Route CEL violations
+
+For a shared client and server destination, use the protobuf `violation_path` option at the rule declaration. Read [references/violation-paths.md](references/violation-paths.md) for setup, field and message examples, repeated items, maps and diagnostics. Preserve the original rule ID and override scope. Each target gets an independent issue with the same resolved ID. Both Standard Schema adapters apply the mappings automatically.
 
 ## Supply extractable catalogs
 

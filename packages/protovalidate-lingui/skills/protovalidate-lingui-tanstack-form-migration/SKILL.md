@@ -44,6 +44,10 @@ Remove the old mutation-bearing async validator; retain any genuine validation i
 
 Without ConnectRPC, use `toTanStackFormErrors` with normalized issues from `/tanstack-form`, then pass that result to `rejectWithFormErrors`. Do not add a transport dependency solely for this migration.
 
+## Preserve annotated destinations
+
+Check the generated request descriptor for `violation_path` options before carrying over manual path rewrites. Both Standard Schema and the server adapters apply these routes. Keep explicit server-only `mapMessageViolation` decisions. A returned mapping takes precedence and selects message scope. Return `undefined` for rules that should follow the schema. Keep the original override scope even when a violation reaches several controls.
+
 ## Migrate error state and the submission boundary
 
 `rejectWithFormErrors(formApi, errors)` applies grouped field/form errors to `onServer` and throws a private failure signal. This lets TanStack leave `isSubmitSuccessful` false. Do not catch and swallow that signal inside `onSubmit`.
@@ -72,6 +76,7 @@ Typecheck the actual form without dummy submit validators or casts. Verify:
 
 - Client-invalid input and explicit `validate("submit")` never invoke the mutation.
 - Server field, form, and fallback issues use `onServer`; handled failures leave submission unsuccessful and stop success actions.
+- For a multi-target rule, each bound control receives the same ID. Retry clears every stale adapter issue while preserving unrelated errors.
 - An unchanged-value retry works, replacement failures remove obsolete adapter errors, and corrected input can succeed.
 - Simultaneous helper calls send one mutation; submit metadata and unrelated validation remain intact.
 - Unexpected and success-callback errors reach the application's normal error boundary.

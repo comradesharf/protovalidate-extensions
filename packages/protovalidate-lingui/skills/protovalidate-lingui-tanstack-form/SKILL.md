@@ -1,6 +1,6 @@
 ---
 name: protovalidate-lingui-tanstack-form
-description: Integrate @protovalidate-extensions/protovalidate-lingui with TanStack Form for client validation, structured server errors, Lingui rendering, and submission retries. Use when wiring or troubleshooting this package's TanStack integration, not general TanStack Router or Query work.
+description: Integrate @protovalidate-extensions/protovalidate-lingui with TanStack Form for client validation, declarative CEL field binding, structured server errors, Lingui rendering, and submission retries. Use when wiring or troubleshooting this package's TanStack integration, not general TanStack Router or Query work.
 ---
 
 # Protovalidate Lingui with TanStack Form
@@ -116,7 +116,11 @@ Pass the React `useForm` result directly to `submitWithFormErrors` and the callb
 
 ## Handle unbound errors explicitly
 
-Use `mapMessageViolation` when the application deliberately binds a message-level rule to one or more fields. Match the message type and rule ID, then return relative initializer path arrays. The package keeps collection prefixes and resolves the message in its original override scope before routing. Never infer a target from ID spelling or English text.
+Use protobuf `violation_path` mappings for shared client and server CEL destinations. A field annotation on `user` with `paths: ["first_name", "last_name"]` binds independent issues to `user.firstName` and `user.lastName`. Keep the override at the original rule. Bind each control normally and let the adapters distribute the issues.
+
+For `repeated.items.cel` on `users`, a relative `email` target preserves the selected indices, including `teams[1].users[2].email`. An aggregate `.all()` failure cannot identify the failing entries. Do not scan form values to guess indices.
+
+Use `mapMessageViolation` for explicit server message routes. Match the message type and rule ID, then return relative initializer path arrays. A result takes precedence over annotations. Return `undefined` to allow the annotation and then default routing.
 
 Render form issues: missing/malformed details and non-validation failures use the required fallback; unknown nonempty rule IDs retain their IDs. Message rules remain at form level unless mapped. Map-key violations and paths containing unrepresentable map keys also stay visible there. Do not force them onto a guessed control.
 

@@ -12,7 +12,7 @@ import {
 } from "@bufbuild/protovalidate";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
-import { violationToIssue, type MessageOverrides } from "./issues.js";
+import { localIssues, type MessageOverrides } from "./issues.js";
 
 export type { ValidatorOptions } from "@bufbuild/protovalidate";
 export type { StandardSchemaV1 } from "@standard-schema/spec";
@@ -61,8 +61,8 @@ export function createStandardSchema<Desc extends DescMessage>(
             };
           case "invalid":
             return {
-              issues: result.violations.map((violation) =>
-                violationToIssue(violation, messages),
+              issues: result.violations.flatMap((violation) =>
+                localIssues(messageDesc, violation, messages),
               ),
             };
           case "error":

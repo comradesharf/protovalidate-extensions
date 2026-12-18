@@ -3,7 +3,7 @@ use super::*;
 use buffa_descriptor::{FieldKind, SingularKind};
 use std::cmp::Ordering;
 
-fn option<O: Message + MessageName>(
+pub(super) fn option<O: Message + MessageName>(
     pool: &Arc<DescriptorPool>,
     options: &O,
     name: &str,
@@ -18,7 +18,7 @@ fn option<O: Message + MessageName>(
     Ok(decoded.field_by_number(extension.field().number()).cloned())
 }
 
-fn get<'a>(message: &'a DynamicMessage, name: &str) -> Option<&'a Value> {
+pub(super) fn get<'a>(message: &'a DynamicMessage, name: &str) -> Option<&'a Value> {
     let field = message.message_descriptor().field_by_name(name)?;
     message.field_by_number(field.number())
 }
