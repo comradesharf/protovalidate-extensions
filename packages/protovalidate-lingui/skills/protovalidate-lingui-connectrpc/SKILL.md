@@ -1,6 +1,6 @@
 ---
 name: protovalidate-lingui-connectrpc
-description: Decode or troubleshoot canonical buf.validate.Violations details in ConnectRPC failures using @protovalidate-extensions/protovalidate-lingui, including descriptor paths, message overrides, and fallbacks. Use for this package's transport integration; add TanStack handling only when the application uses it.
+description: Decode or troubleshoot canonical buf.validate.Violations details in ConnectRPC failures using @protovalidate-extensions/protovalidate-lingui, including declarative violation paths, message overrides, and fallbacks. Use for this package's transport integration; add TanStack handling only when the application uses it.
 ---
 
 # Protovalidate Lingui with ConnectRPC
@@ -29,7 +29,7 @@ const issues = connectErrorToIssues(error, {
 });
 ```
 
-For TanStack Form, use `toFormErrors(error, options)` from `/connect/tanstack-form` instead. Call `rejectWithFormErrors(formApi, toFormErrors(error, options))` in the mutation catch inside async `onSubmit`. That entry point also exports `submitWithFormErrors` for retries and handled failure signals. Server errors are registered under `onServer`; mutations do not belong in validators. See [the TanStack integration skill](../protovalidate-lingui-tanstack-form/SKILL.md), or [the migration skill](../protovalidate-lingui-tanstack-form-migration/SKILL.md) for older consumers. For already decoded canonical violation arrays, use `violationsToIssues` from `/violations`; do not manufacture a ConnectError solely to call the decoder.
+For TanStack Form, use `toFormErrors(error, options)` from `/connect/tanstack-form` instead. Call `rejectWithFormErrors(formApi, toFormErrors(error, options))` in the mutation catch inside async `onSubmit`. That entry point also exports `submitWithFormErrors` for retries and handled failure signals. Use `getFormIssues(state)` from the same entry point to display server form issues, including the fallback. Server errors are registered under `onServer`; mutations do not belong in validators. See [the TanStack integration skill](../protovalidate-lingui-tanstack-form/SKILL.md), or [the migration skill](../protovalidate-lingui-tanstack-form-migration/SKILL.md) for older consumers. For already decoded canonical violation arrays, use `violationsToIssues` from `/violations`; do not manufacture a ConnectError solely to call the decoder.
 
 Options require the request's descriptor and a fallback translation ID or static descriptor with a nonempty `id`. Reuse client-side `messages` checked with the generated request override type. Conversion returns IDs and never evaluates the request's rules again. Translate with the active Lingui instance during rendering, not in the catch handler.
 
@@ -52,13 +52,15 @@ if (result.kind === "invalid") {
 
 For Rust or another server language, preserve its validation library and existing Connect stack. Send the same canonical `buf.validate.Violations` detail with structured field elements, rule IDs, and the correct status. Do not introduce a JavaScript validator or another validation pass into an existing backend.
 
-The Lingui protoc plugin extracts static messages and generates override types. Existing output is sufficient for this integration; transport decoding and path reflection do not require generated runtime routing tables or server-side Lingui dependencies.
+Existing unannotated schemas keep their behavior. For declarative routes, run the Lingui plugin to check the mappings and regenerate Protobuf-ES descriptors with custom options intact. Keep canonical server details unchanged. The client resolves routes without a server-side Lingui dependency.
 
 ## Interpret paths and route message rules
 
 The package resolves canonical `field.elements` against the descriptor, using field numbers when present and proto names when absent. It checks conflicting names/types and collection subscripts, then emits Protobuf-ES initializer names. JSON names are not wire-path aliases. Preserve numeric list indices and exact decimal map-key strings, including 64-bit keys. Oneof members bind through the group's `.value` shape.
 
-Use explicit `mapMessageViolation` registration for message-rule destinations:
+For shared CEL routes, import `protovalidate/lingui/v1/options.proto` from the adapter’s `proto` directory. Put `(protovalidate.lingui.v1.field).violation_path` on the declaring field or `(protovalidate.lingui.v1.message).violation_path` on the declaring message. Match the original `rule_id` and supply relative protobuf names in `paths`. A field rule on `user` targeting `email` and a request rule targeting `user.email` reach the same control through different override scopes.
+
+Reserve `mapMessageViolation` for intentional server overrides or server-only message rules. For example, a server-only availability check can target the display name.
 
 ```ts
 mapMessageViolation: ({ messageType, ruleId }) => {
@@ -72,9 +74,9 @@ mapMessageViolation: ({ messageType, ruleId }) => {
 };
 ```
 
-The callback receives the message descriptor and instance path. Its destinations are relative initializer paths; the adapter applies enclosing list indices and map keys. Match actual message types and IDs rather than inferring fields from ID spelling or human-readable messages. Returning `undefined` retains default placement. The callback can explicitly identify a server-only message rule at a message-valued location.
+The callback receives the message descriptor and instance path. Its destinations are relative initializer paths; the adapter applies enclosing list indices and map keys. Match actual message types and IDs rather than inferring fields from ID spelling or human-readable messages. A returned mapping takes precedence and selects message scope. Returning `undefined` allows declarative routing, then default placement. An invalid explicit destination uses the fallback.
 
-Nested message rules resolve their original `$fields.$message` override before routing. Without explicit routing, an ambiguous field-CEL/child-message-CEL ID collision uses fallback. Invalid or empty destinations also use fallback; application callback exceptions propagate as programming/configuration errors.
+Nested message rules resolve their original `$fields.$message` override before routing. Canonical details can leave a field CEL rule and a child message CEL rule with the same ID indistinguishable. Use distinct IDs when annotating. Unresolved collisions use the form fallback. Callback exceptions propagate.
 
 ## Preserve fallback behavior
 

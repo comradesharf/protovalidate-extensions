@@ -18,18 +18,26 @@ export function connectErrorToIssues<Desc extends DescMessage>(
   const violations = [];
   try {
     const connect = ConnectError.from(error);
-    if (connect.code !== Code.InvalidArgument) return [fallback];
+    if (connect.code !== Code.InvalidArgument) {
+      return [fallback];
+    }
     // Decode separately: findDetails silently skips malformed binary details. We
     // must preserve valid siblings and still report malformed validation data.
     for (const detail of connect.details) {
       const type = "desc" in detail ? detail.desc.typeName : detail.type;
-      if (type !== ViolationsSchema.typeName) continue;
+      if (type !== ViolationsSchema.typeName) {
+        continue;
+      }
       try {
         const isolated = new ConnectError("", Code.InvalidArgument);
         isolated.details = [detail];
         const decoded = isolated.findDetails(ViolationsSchema);
-        if (!decoded.length || !decoded[0].violations.length) malformed = true;
-        for (const batch of decoded) violations.push(...batch.violations);
+        if (!decoded.length || !decoded[0].violations.length) {
+          malformed = true;
+        }
+        for (const batch of decoded) {
+          violations.push(...batch.violations);
+        }
       } catch {
         malformed = true;
       }
@@ -46,7 +54,8 @@ export function connectErrorToIssues<Desc extends DescMessage>(
         !issue.path &&
         issue.message === fallback.message,
     )
-  )
+  ) {
     issues.push(fallback);
+  }
   return issues;
 }

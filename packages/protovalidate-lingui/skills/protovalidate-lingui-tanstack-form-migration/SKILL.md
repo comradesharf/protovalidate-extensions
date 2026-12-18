@@ -22,7 +22,7 @@ import {
   toFormErrors,
   rejectWithFormErrors,
   submitWithFormErrors,
-  isValidationIssue,
+  getFormIssues,
 } from "@protovalidate-extensions/protovalidate-lingui/connect/tanstack-form";
 
 const form = useForm({
@@ -44,13 +44,19 @@ Remove the old mutation-bearing async validator; retain any genuine validation i
 
 Without ConnectRPC, use `toTanStackFormErrors` with normalized issues from `/tanstack-form`, then pass that result to `rejectWithFormErrors`. Do not add a transport dependency solely for this migration.
 
+## Preserve annotated destinations
+
+Check the generated request descriptor for `violation_path` options before carrying over manual path rewrites. Both Standard Schema and the server adapters apply these routes. Keep explicit server-only `mapMessageViolation` decisions. A returned mapping takes precedence and selects message scope. Return `undefined` for rules that should follow the schema. Keep the original override scope even when a violation reaches several controls.
+
 ## Migrate error state and the submission boundary
 
 `rejectWithFormErrors(formApi, errors)` applies grouped field/form errors to `onServer` and throws a private failure signal. This lets TanStack leave `isSubmitSuccessful` false. Do not catch and swallow that signal inside `onSubmit`.
 
 Keep or introduce `submitWithFormErrors(form, optionalMeta)` at the form boundary, retaining event prevention and submit metadata. It clears only its own prior server issues, coalesces simultaneous calls, and consumes the current form attempt's private signal. Unexpected exceptions still reject; retain the application's normal boundary error handling. Direct `form.handleSubmit()` rejects even handled server failures.
 
-Move server form selectors and any server-specific field selectors from `errorMap.onSubmit` to `errorMap.onServer`. Do not globally replace `onSubmit`: local submit validators and the submission callback keep that name. Narrow server arrays without casts or dummy validators:
+Move server form selectors and any server-specific field selectors from `errorMap.onSubmit` to `errorMap.onServer`. Do not globally replace `onSubmit`: local submit validators and the submission callback keep that name. When the installed entry point exports `getFormIssues`, replace manual server form filtering with `getFormIssues(state)`. Pass the form state or its `{ errorMap, fieldMeta }` slices. Preserve the existing summary scope. Add `includeClient: true` for client form errors and `includeFields: true` for both client and server field errors. See [the summary example](../protovalidate-lingui-tanstack-form/SKILL.md#choose-a-form-error-summary).
+
+For a server-only field renderer or an older install without the summary helper, import `isValidationIssue` and narrow server arrays directly.
 
 ```ts
 function serverIssues(value: unknown) {
@@ -72,10 +78,12 @@ Typecheck the actual form without dummy submit validators or casts. Verify:
 
 - Client-invalid input and explicit `validate("submit")` never invoke the mutation.
 - Server field, form, and fallback issues use `onServer`; handled failures leave submission unsuccessful and stop success actions.
+- For a multi-target rule, each bound control receives the same ID. Retry clears every stale adapter issue while preserving unrelated errors.
 - An unchanged-value retry works, replacement failures remove obsolete adapter errors, and corrected input can succeed.
 - Simultaneous helper calls send one mutation; submit metadata and unrelated validation remain intact.
 - Unexpected and success-callback errors reach the application's normal error boundary.
 - An actual React `useForm` consumer handles the extended/core identity difference, Devtools submission payloads serialize, and signals from another form or attempt still reject.
+- The summary shows each pathless client issue once when enabled and retains server fallbacks. Field issues appear in the summary only when requested.
 - Stored issue IDs retranslate after locale changes without another request.
 
 Use the consumer's existing test tools and mocked/disposable transport. For broader manual mapping changes, see [the general migration skill](../protovalidate-lingui-migration/SKILL.md); for complete wiring, see [the integration skill](../protovalidate-lingui-tanstack-form/SKILL.md).

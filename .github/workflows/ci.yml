@@ -24,6 +24,7 @@ jobs:
       - name: Install Rust toolchain
         run: rustup show active-toolchain
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test

@@ -1,6 +1,6 @@
 ---
 name: protovalidate-lingui-migration
-description: Migrate existing TypeScript validation and manual server-error mapping to @protovalidate-extensions/protovalidate-lingui, preserving application behavior, Lingui messages, and form submission retries. Use for replacing ad hoc ConnectRPC/TanStack Form error handling, not unrelated framework or schema migrations.
+description: Migrate existing TypeScript validation and manual server-error mapping, including hardcoded CEL paths, to @protovalidate-extensions/protovalidate-lingui, preserving application behavior, Lingui messages, and form submission retries. Use for replacing ad hoc ConnectRPC/TanStack Form error handling, not unrelated framework or schema migrations.
 ---
 
 # Migrate Protovalidate Lingui integrations
@@ -50,7 +50,16 @@ Keep success-only navigation after the mutation catch in async `onSubmit`. Remov
 
 ## Preserve routing decisions and translations
 
-Replace hardcoded message-rule switches with `mapMessageViolation`:
+When schema changes are in scope, move static CEL destinations shared by client and server into protobuf options. Check that the adapter ships `proto/protovalidate/lingui/v1/options.proto` and the plugin supports mappings. Import `protovalidate/lingui/v1/options.proto` and match the original declaration. For an existing request message rule, use the protobuf field name.
+
+```proto
+option (protovalidate.lingui.v1.message).violation_path = {
+  rule_id: "project.name_available"
+  paths: ["display_name"]
+};
+```
+
+For a field CEL rule, use `(protovalidate.lingui.v1.field).violation_path` on that field with targets relative to its value. Regenerate Protobuf-ES and Lingui outputs. Remove a redundant callback branch once both validation paths agree. Preserve explicit server-only choices and callbacks when the schema cannot be changed. For example, the server-only equivalent uses initializer names.
 
 ```ts
 mapMessageViolation: ({ messageType, ruleId }) => {
@@ -64,9 +73,9 @@ mapMessageViolation: ({ messageType, ruleId }) => {
 };
 ```
 
-Use actual application rule IDs. Destinations are relative initializer paths; the package retains nested message, list-index, and map-key prefixes. Do not reconstruct them or infer a field from ID spelling or English messages. Returning `undefined` keeps a message rule at form level. Preserve wording through the existing generated `...Messages` type and scoped `$message`/`$fields` overrides.
+Use actual application rule IDs. Destinations are relative initializer paths; the package retains nested message, list-index, and map-key prefixes. Do not reconstruct them or infer a field from ID spelling or English messages. An explicit result selects message scope and wins over annotations. Returning `undefined` tries the annotation first. Unmapped server message rules remain form errors. Preserve wording through the existing generated `...Messages` type and scoped `$message`/`$fields` overrides.
 
-Change renderers from a single translated string to arrays of issue objects. Translate each `issue.message` through the active `useLingui()` instance during rendering. Preserve every violation per field. Render server form errors from `state.errorMap.onServer`; they are issue arrays. Existing custom validators may return other error types, so preserve appropriate handling for those types rather than assuming all application errors have `.message`.
+Change renderers from a single translated string to arrays of issue objects. Translate each `issue.message` through the active `useLingui()` instance during rendering. Preserve every violation per field. For TanStack Form, use `getFormIssues(state)` for server form errors when available. Follow the [summary options](../protovalidate-lingui-tanstack-form/SKILL.md#choose-a-form-error-summary) to preserve which client and field errors the UI displays. Existing custom validators may return other error types, so preserve appropriate handling for those types rather than assuming all application errors have `.message`.
 
 ## Migrate the submission boundary
 

@@ -1,0 +1,103 @@
+syntax = "proto3";
+package routing;
+
+import "buf/validate/validate.proto";
+import "protovalidate/lingui/v1/options.proto";
+
+message Address {
+  string postal_code = 1;
+}
+
+message User {
+  option (buf.validate.message).cel = {
+    id: "postal"
+    expression: "!has(this.address) || this.address.postal_code != ''"
+    message: "Enter a postal code."
+  };
+  option (protovalidate.lingui.v1.message).violation_path = {
+    rule_id: "postal"
+    paths: ["address.postal_code"]
+  };
+  string email = 1;
+  string first_name = 2;
+  string last_name = 3;
+  Address address = 4;
+  oneof contact {
+    string phone_number = 5;
+  }
+}
+
+message UpdateUserRequest {
+  User user = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "update_user_email"
+      message: "Enter a valid email address."
+      expression: "!has(this.email) || this.email.isEmail()"
+    },
+    (buf.validate.field).cel = {
+      id: "names"
+      message: "Provide both names."
+      expression: "this.first_name == '' || this.last_name != ''"
+    },
+    (protovalidate.lingui.v1.field).violation_path = {
+      rule_id: "update_user_email"
+      paths: ["email"]
+    },
+    (protovalidate.lingui.v1.field).violation_path = {
+      rule_id: "names"
+      paths: [
+        "first_name",
+        "last_name"
+      ]
+    }
+  ];
+}
+
+message CreateUserRequest {
+  option (buf.validate.message).cel = {
+    id: "contact"
+    expression: "has(this.user.phone_number)"
+    message: "Enter a phone."
+  };
+  option (protovalidate.lingui.v1.message).violation_path = {
+    rule_id: "contact"
+    paths: ["user.phone_number"]
+  };
+  User user = 1 [
+    (buf.validate.field).cel = {
+      id: "names"
+      message: "Provide both names."
+      expression: "this.first_name != ''"
+    },
+    (protovalidate.lingui.v1.field).violation_path = {
+      rule_id: "names"
+      paths: ["first_name"]
+    }
+  ];
+}
+
+message Batch {
+  repeated User users = 1 [
+    (buf.validate.field).repeated.items.cel = {
+      id: "item"
+      expression: "this.email != ''"
+      message: "Enter an email."
+    },
+    (protovalidate.lingui.v1.field).violation_path = {
+      rule_id: "item"
+      paths: ["email"]
+    }
+  ];
+  map<string, User> by_id = 2 [
+    (buf.validate.field).map.values.cel = {
+      id: "value"
+      expression: "this.email != ''"
+      message: "Enter an email."
+    },
+    (protovalidate.lingui.v1.field).violation_path = {
+      rule_id: "value"
+      paths: ["email"]
+    }
+  ];
+}

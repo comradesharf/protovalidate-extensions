@@ -1,3 +1,11 @@
+import {
+  getOption,
+  hasOption,
+  type DescField,
+  type DescMessage,
+} from "@bufbuild/protobuf";
+import { isWrapperDesc } from "@bufbuild/protobuf/wkt";
+import { field, message } from "./gen/protovalidate/lingui/v1/options_pb.js";
 import type { Path } from "@bufbuild/protobuf/reflect";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
@@ -32,8 +40,12 @@ export function overrideId(
   let field: unknown;
   let first = true;
   for (const segment of violation.field) {
-    if (segment.kind !== "field" && segment.kind !== "oneof") continue;
-    if (!first) scope = ownObject(field, "$fields");
+    if (segment.kind !== "field" && segment.kind !== "oneof") {
+      continue;
+    }
+    if (!first) {
+      scope = ownObject(field, "$fields");
+    }
     first = false;
     // Escape reserved properties even for oneof members, where Protobuf-ES
     // keeps the unescaped name. Optional `constructor` keys conflict with
@@ -58,15 +70,9 @@ export function overrideId(
     : violation.ruleId;
 }
 
-/**
- * Convert a Violation to a StandardSchemaV1.Issue.
- */
-export function violationToIssue(
-  violation: { field: Path; ruleId: string },
-  messages?: MessageOverrides,
-): StandardSchemaV1.Issue {
+export function initializerPath(fields: Path): (string | number)[] {
   const path = [];
-  for (const segment of violation.field) {
+  for (const segment of fields) {
     switch (segment.kind) {
       case "field":
         if (segment.oneof !== undefined) {
@@ -95,13 +101,126 @@ export function violationToIssue(
         path.push(`[${segment.typeName}]`);
     }
   }
-  if (path.length > 0) {
-    return {
-      message: overrideId(violation, messages),
-      path: path,
-    };
+  return path;
+}
+
+type Source = { field: Path; ruleId: string };
+
+type Scope = DescField | DescMessage;
+type Target = (string | number)[];
+const routes = new WeakMap<Scope, Map<string, Target[]>>();
+
+// Compile relative paths once per declaration, never per collection instance.
+function targets(scope: Scope, schema: DescMessage, id: string) {
+  let byId = routes.get(scope);
+  if (!byId) {
+    const mappings =
+      scope.kind === "field"
+        ? hasOption(scope, field) && getOption(scope, field).violationPath
+        : hasOption(scope, message) && getOption(scope, message).violationPath;
+    byId = new Map();
+    routes.set(scope, byId);
+    if (mappings) {
+      for (const mapping of mappings) {
+        const paths = mapping.paths.map((name) =>
+          initializerPath(relativePath(schema, name, scope)),
+        );
+        // Invalid or conflicting options from unchecked schemas stay unmapped.
+        byId.set(
+          mapping.ruleId,
+          byId.has(mapping.ruleId) || paths.some((p) => !p.length) ? [] : paths,
+        );
+      }
+    }
   }
-  return {
-    message: overrideId(violation, messages),
-  };
+  return byId.get(id);
+}
+
+function relativePath(schema: DescMessage, name: string, scope: Scope): Path {
+  const path: Path = [];
+  let parent: DescMessage | undefined = schema;
+  let previous = scope.kind === "field" ? scope : undefined;
+  for (const part of name.split(".")) {
+    if (
+      !parent ||
+      (parent.typeName === "google.protobuf.Struct" &&
+        previous &&
+        previous.parent.typeName !== "google.protobuf.Value")
+    ) {
+      return [];
+    }
+    const target: DescField | undefined = parent.fields.find(
+      (f) => f.name === part,
+    );
+    if (!target) {
+      return [];
+    }
+    const unwrapped =
+      previous?.fieldKind === "message" &&
+      !previous.oneof &&
+      isWrapperDesc(parent);
+    if (!unwrapped) {
+      path.push(target);
+    }
+    previous = target;
+    parent = target.fieldKind === "message" ? target.message : undefined;
+  }
+  return path;
+}
+
+export function mappedIssues(
+  scope: Scope | undefined,
+  violation: Source,
+  path: Target,
+  messages?: MessageOverrides,
+) {
+  const schema = scope?.kind === "message" ? scope : scope?.message;
+  if (!scope || !schema) {
+    return;
+  }
+  const paths = targets(scope, schema, violation.ruleId);
+  if (!paths?.length) {
+    return;
+  }
+  const message = overrideId(violation, messages, scope.kind === "message");
+  return paths.map((target) => ({
+    message,
+    path: [...path, ...target],
+  }));
+}
+
+export function localIssues(
+  root: DescMessage,
+  violation: Source & { rule: Path; forKey: boolean },
+  messages?: MessageOverrides,
+): StandardSchemaV1.Issue[] {
+  const end = violation.field.at(-1);
+  const container =
+    end?.kind === "list_sub" || end?.kind === "map_sub"
+      ? violation.field.at(-2)
+      : end;
+  let scope: Scope | undefined;
+  if (!end) {
+    scope = root;
+  } else if (
+    container?.kind === "field" &&
+    !violation.forKey &&
+    (container !== end || container.fieldKind === "message")
+  ) {
+    // Local violations retain the rule descriptor. A nested message CEL
+    // violation can have an empty rule path at the very same field.
+    const rule = violation.rule[0];
+    scope =
+      rule?.kind === "field" &&
+      rule.parent.typeName === "buf.validate.FieldRules"
+        ? container
+        : container.message;
+  }
+  const path = initializerPath(violation.field);
+  const mapped = mappedIssues(scope, violation, path, messages);
+  if (mapped) {
+    return mapped;
+  }
+  const message = overrideId(violation, messages);
+  return [path.length ? { message, path } : { message }];
 }

@@ -4,11 +4,12 @@ import { toTanStackFormErrors, type FormErrors } from "../tanstack-form.js";
 import type { ViolationOptions } from "../violations.js";
 
 export {
+  getFormIssues,
   submitWithFormErrors,
   rejectWithFormErrors,
   isValidationIssue,
 } from "../tanstack-form.js";
-export type { FormErrors } from "../tanstack-form.js";
+export type { FormErrors, GetFormIssuesOptions } from "../tanstack-form.js";
 export type {
   ViolationOptions,
   ValidationIssue,

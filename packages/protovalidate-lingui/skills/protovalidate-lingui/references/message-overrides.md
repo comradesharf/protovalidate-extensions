@@ -46,6 +46,10 @@ Combined bounds can report one combined ID instead of separate `gte` and `lte` I
 
 Custom CEL IDs belong to their declaring fields or `$message`. The plugin emits extractable descriptors for static custom CEL messages and exposes custom IDs in override types when CEL produces runtime-only text. It generates types even for messages whose rules have no static catalog text. Nested message aliases join proto nesting names with `_`; `ValidationMessagesByType` indexes definitions by fully qualified Protobuf message name.
 
+## Overrides for routed violations
+
+Keep overrides at the declaration even when [violation paths](violation-paths.md) redirect issues. For a field CEL rule `names` on `user` targeting `first_name` and `last_name`, use one `messages.user.names` descriptor. Both controls receive its ID. Use the original CEL ID in `rule_id` even when Lingui generates a different ID.
+
 ## Nested and collection rules
 
 ```ts

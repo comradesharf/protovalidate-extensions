@@ -18,7 +18,7 @@ The npm package bundles five skills under `skills/`:
 
 | Skill                                                                                                        | Use                                                                                   |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| [protovalidate-lingui](skills/protovalidate-lingui/SKILL.md)                                                 | Standard Schema adapters, typed message overrides, and Lingui extraction              |
+| [protovalidate-lingui](skills/protovalidate-lingui/SKILL.md)                                                 | Standard Schema, declarative CEL paths, typed overrides, and Lingui extraction        |
 | [protovalidate-lingui-migration](skills/protovalidate-lingui-migration/SKILL.md)                             | Replace existing manual validation/error mapping while preserving submission behavior |
 | [protovalidate-lingui-tanstack-form](skills/protovalidate-lingui-tanstack-form/SKILL.md)                     | Bind controls, render issues, and handle submission retries                           |
 | [protovalidate-lingui-tanstack-form-migration](skills/protovalidate-lingui-tanstack-form-migration/SKILL.md) | Upgrade the previous submit-validator integration to async submit handlers            |
@@ -145,6 +145,68 @@ List item and map key/value rules share their parent field's rule mapping; neste
 
 An override changes only the returned `issue.message` to the descriptor's ID. It preserves validation behavior and issue paths. Unmapped violations keep their original IDs. Translation still happens at render time with `i18n._(issue.message)`, so locale changes do not require revalidation. Use static messages: descriptor interpolation values are not carried in Standard Schema issues. Adapter errors continue using the shared `protovalidate.*` IDs.
 
+## Route CEL violations to fields
+
+Import `protovalidate/lingui/v1/options.proto` from the npm package's `proto` directory. With protoc, add `-I node_modules/@protovalidate-extensions/protovalidate-lingui/proto` and generate Protobuf-ES code for the options file alongside your schemas. With Buf, copy the versioned package into your module, preserving the import path.
+
+```sh
+mkdir -p proto/protovalidate/lingui/v1
+cp node_modules/@protovalidate-extensions/protovalidate-lingui/proto/protovalidate/lingui/v1/options.proto proto/protovalidate/lingui/v1/
+```
+
+Keep request-specific rules on the request. Each mapping references a CEL ID at the same declaration and lists one or more relative protobuf field paths.
+
+```proto
+import "buf/validate/validate.proto";
+import "protovalidate/lingui/v1/options.proto";
+
+message UpdateUserRequest {
+  User user = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "update_user_email"
+      message: "Enter a valid email address."
+      expression: "!has(this.email) || this.email.isEmail()"
+    },
+    (protovalidate.lingui.v1.field).violation_path = {
+      rule_id: "update_user_email"
+      paths: ["email"]
+    },
+    (buf.validate.field).cel = {
+      id: "names"
+      message: "Provide both names."
+      expression: "this.first_name == '' || this.last_name != ''"
+    },
+    (protovalidate.lingui.v1.field).violation_path = {
+      rule_id: "names"
+      paths: ["first_name", "last_name"]
+    }
+  ];
+}
+```
+
+Regenerate Protobuf-ES and Lingui modules. Both Standard Schema adapters now produce `{ message: "update_user_email", path: ["user", "email"] }` for an invalid email. TanStack Form binds this to `name="user.email"`. A missing user still fails `required` at `user`. The names rule produces two independent issues at `user.firstName` and `user.lastName`. Both use the same ID, including any override from `messages.user.names`. Translate that ID at render time as usual.
+
+For a message CEL rule, start at the message instance. For example, inside a request with a `user` field:
+
+```proto
+option (buf.validate.message).cel = {
+  id: "check_email"
+  message: "Check the email address."
+  expression: "!has(this.user) || this.user.email.isEmail()"
+};
+option (protovalidate.lingui.v1.message).violation_path = {
+  rule_id: "check_email"
+  paths: ["user.email"]
+};
+```
+
+Use protobuf names such as `address.postal_code`. The adapter resolves local names and oneof initializer paths through descriptors. A path may end at a collection, but intermediate fields must be singular messages. For `repeated.items.cel` or `map.values.cel`, put the field option on the collection and start the path at the selected item or value. The original index or key stays in the prefix. Mapping `email` on item 2 of `users` yields `users[2].email`. Collection-wide rules and map keys cannot select a child this way.
+
+The Lingui plugin checks rule scope, ambiguous IDs, missing or duplicate targets and invalid traversal. It emits the same static catalogs and override types. The runtime caches the paths from Protobuf-ES descriptors, so preserve custom options when generating those descriptors. Existing unannotated schemas and generated Lingui modules need no migration.
+
+On the server adapters, a result from `mapMessageViolation` takes priority and explicitly selects message scope. Return `undefined` to use the annotation, then the usual unmapped behavior. To migrate an existing callback, add the annotation, regenerate and remove the matching callback branch. Standard Schema uses annotations directly. Avoid sharing a rule ID between a field and its child message at the same path. Canonical server details cannot reliably distinguish those scopes, so unresolved collisions use the form fallback.
+
 ## Message IDs
 
 For validation violations without overrides, `issue.message` is exactly `violation.ruleId`: for example, `required`, `string.min_len`, or your custom CEL rule ID. It never contains the rule's English error text.
@@ -245,7 +307,7 @@ import {
   toFormErrors,
   rejectWithFormErrors,
   submitWithFormErrors,
-  isValidationIssue,
+  getFormIssues,
 } from "@protovalidate-extensions/protovalidate-lingui/connect/tanstack-form";
 
 const defaultValues: MessageInitShape<typeof CreateProjectRequestSchema> = {
@@ -255,10 +317,6 @@ const submitErrorMessage = msg`We couldn't save the project. Please try again.`;
 const schema = createStandardSchemaInit(CreateProjectRequestSchema, {
   messages,
 });
-
-function serverIssues(value: unknown) {
-  return Array.isArray(value) ? value.filter(isValidationIssue) : [];
-}
 
 // Inside the component, with the application's defaultValues, mutation and navigate:
 const { i18n } = useLingui();
@@ -315,13 +373,17 @@ return (
         </>
       )}
     </form.Field>
-    <form.Subscribe selector={(state) => state.errorMap.onServer}>
-      {(issues) =>
-        serverIssues(issues).map((issue, index) => (
-          <p role="alert" key={index}>
-            {i18n._(issue.message)}
-          </p>
-        ))
+    <form.Subscribe
+      selector={(state) => [state.errorMap, state.fieldMeta] as const}
+    >
+      {([errorMap, fieldMeta]) =>
+        getFormIssues({ errorMap, fieldMeta }, { includeClient: true }).map(
+          (issue, index) => (
+            <p role="alert" key={index}>
+              {i18n._(issue.message)}
+            </p>
+          ),
+        )
       }
     </form.Subscribe>
     <form.Subscribe
@@ -347,7 +409,7 @@ Keep the mutation in async `onSubmit`, with success-only work after its narrowly
 
 Pass React's returned `useForm` object directly to `submitWithFormErrors` and the callback's `formApi` directly to `rejectWithFormErrors`, as shown above. They share a store even though they are different objects; the adapter uses that store for ownership, retry cleanup, and coalescing. Its private signal keeps store and attempt references out of serialization, so TanStack Devtools can serialize submission events without circular references. Signals from another form or attempt still reject.
 
-`onServer` exists in Form Core 1.33.5; no server validator is required. The adapter handles its imperative setter typing. Read server form issues from `state.errorMap.onServer`; `serverIssues` above accepts unknown and narrows the issue arrays without casts or a dummy validator. `isValidationIssue` recognizes normalized server issues; Standard Schema client issues can lack `target`, so keep their existing rendering paths. TanStack's native validation may clear server errors on edits or later validation.
+`onServer` exists in Form Core 1.33.5; no server validator is required. The adapter handles its imperative setter typing. Use `getFormIssues(state)` for normalized server form issues. Set `includeClient: true` to add client form issues, including Standard Schema issues without a field path. Set `includeFields: true` to append both client and server field issues regardless of `includeClient`. Both options default to false. The example renders field issues separately, so it leaves `includeFields` off. TanStack's native validation may clear server errors on edits or later validation.
 
 Standard Schema does not transform TanStack's stored values: the mutation receives the initializer, even though the schema's successful result is a complete protobuf message. Build a message explicitly if your mutation requires one. The helper prevents concurrent calls through itself; application/server idempotency remains appropriate for uncertain network outcomes. Transport cancellation, mutation retry policy, and edits during an in-flight request remain application concerns.
 
@@ -382,14 +444,14 @@ The adapter does not carry interpolation values, rule parameters, or dynamic Eng
 
 ### Lower-level integrations and generator boundary
 
-| Import suffix            | Export                                                                                      | Purpose                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `/violations`            | `violationsToIssues`, `isValidationIssue`                                                   | Convert decoded canonical violation arrays with descriptors and message overrides |
-| `/connect`               | `connectErrorToIssues`                                                                      | Decode a caught Connect failure into normalized issues                            |
-| `/tanstack-form`         | `toTanStackFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `isValidationIssue` | Group normalized issues and handle submit retries without Connect                 |
-| `/connect/tanstack-form` | `toFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `isValidationIssue`         | Combined consumer API                                                             |
+| Import suffix            | Export                                                                                                       | Purpose                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `/violations`            | `violationsToIssues`, `isValidationIssue`                                                                    | Convert decoded canonical violation arrays with descriptors and message overrides |
+| `/connect`               | `connectErrorToIssues`                                                                                       | Decode a caught Connect failure into normalized issues                            |
+| `/tanstack-form`         | `toTanStackFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `getFormIssues`, `isValidationIssue` | Group normalized issues and handle submit retries without Connect                 |
+| `/connect/tanstack-form` | `toFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `getFormIssues`, `isValidationIssue`         | Combined consumer API                                                             |
 
-The root adapter and these normalizers share message resolution and initializer-path conversion. Server conversion uses descriptor reflection; it does not instantiate a validator or evaluate CEL. A strict path walker handles collection shape checks, proto2 field presence, index bounds and signed 64-bit map keys that the installed upstream path converter does not fully handle. The protoc plugin remains unchanged: existing override types and message descriptors are sufficient. No generated routing tables, Connect dependencies, or TanStack dependencies are added to generated modules.
+The root adapter and these normalizers share message resolution and initializer-path conversion. Server conversion uses descriptor reflection; it does not instantiate a validator or evaluate CEL. A strict path walker handles collection shape checks, proto2 field presence, index bounds and signed 64-bit map keys that the installed upstream path converter does not fully handle. The protoc plugin validates routing options during generation. No generated routing tables, Connect dependencies, or TanStack dependencies are added to generated modules.
 
 ### Migrating a manually mapped form
 
@@ -416,7 +478,7 @@ catch (error) {
 }
 ```
 
-Move the mutation from `validators.onSubmitAsync` into async `onSubmit`. Replace manual error mapping with `rejectWithFormErrors(formApi, toFormErrors(error, options))`, and keep success-only navigation after that mutation catch. Use `submitWithFormErrors(form)` at the DOM boundary. Render server form errors from `onServer`, retaining all issue message IDs and client-error renderers. Move message-rule-to-field choices into `mapMessageViolation`.
+Move the mutation from `validators.onSubmitAsync` into async `onSubmit`. Replace manual error mapping with `rejectWithFormErrors(formApi, toFormErrors(error, options))`, and keep success-only navigation after that mutation catch. Use `submitWithFormErrors(form)` at the DOM boundary. Render server form errors from `onServer`, retaining all issue message IDs and client-error renderers. Use protobuf annotations for shared routes and `mapMessageViolation` for explicit server overrides.
 
 For existing users of the older package integration, follow the bundled [TanStack migration skill](skills/protovalidate-lingui-tanstack-form-migration/SKILL.md).
 

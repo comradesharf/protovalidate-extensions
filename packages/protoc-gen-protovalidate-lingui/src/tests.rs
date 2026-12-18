@@ -360,3 +360,178 @@ fn generates_override_types_even_without_extractable_messages() {
     // An empty message override type must reject arbitrary keys rather than allow {}.
     assert!(output.contains("readonly [field: string]: never;"));
 }
+
+// Use the same minimal descriptor pool as the catalog tests, with an option
+// number inside its synthetic extension range.
+fn mapped_request(id: &str, paths: &[&str], duplicate: bool) -> CodeGeneratorRequest {
+    let mut files = schema();
+    files.push(FileDescriptorProto {
+        name: Some("paths.proto".into()),
+        package: Some("protovalidate.lingui.v1".into()),
+        dependency: vec!["options.proto".into()],
+        message_type: vec![
+            DescriptorProto {
+                name: Some("ViolationPath".into()),
+                field: vec![
+                    field("rule_id", 1, None, false),
+                    field("paths", 2, None, true),
+                ],
+                ..Default::default()
+            },
+            DescriptorProto {
+                name: Some("FieldOptions".into()),
+                field: vec![field(
+                    "violation_path",
+                    1,
+                    Some(".protovalidate.lingui.v1.ViolationPath"),
+                    true,
+                )],
+                ..Default::default()
+            },
+        ],
+        extension: vec![FieldDescriptorProto {
+            extendee: Some(".google.protobuf.FieldOptions".into()),
+            ..field(
+                "field",
+                1160,
+                Some(".protovalidate.lingui.v1.FieldOptions"),
+                false,
+            )
+        }],
+        ..Default::default()
+    });
+    let pool = Arc::new(
+        DescriptorPool::new(FileDescriptorSet {
+            file: files.clone(),
+            ..Default::default()
+        })
+        .unwrap(),
+    );
+    let mut mapping =
+        DynamicMessage::new_by_name(pool.clone(), "protovalidate.lingui.v1.ViolationPath").unwrap();
+    set(&mut mapping, "rule_id", Value::String(id.into()));
+    set(
+        &mut mapping,
+        "paths",
+        Value::List(paths.iter().map(|s| Value::String((*s).into())).collect()),
+    );
+    let mut routes =
+        DynamicMessage::new_by_name(pool.clone(), "protovalidate.lingui.v1.FieldOptions").unwrap();
+    set(
+        &mut routes,
+        "violation_path",
+        Value::List(vec![Value::Message(mapping); if duplicate { 2 } else { 1 }]),
+    );
+    let mut opts = options(&pool, "field", "email", "Invalid email", false);
+    opts.try_set(
+        pool.extension_by_name("protovalidate.lingui.v1.field")
+            .unwrap()
+            .field(),
+        Value::Message(routes),
+    )
+    .unwrap();
+    let field_opts: FieldOptions = opts.to_message().unwrap();
+    let message_opts: MessageOptions = options(&pool, "message", "other", "Other", false)
+        .to_message()
+        .unwrap();
+    files.push(FileDescriptorProto {
+        name: Some("request.proto".into()),
+        package: Some("example".into()),
+        dependency: vec!["validate.proto".into(), "paths.proto".into()],
+        message_type: vec![
+            DescriptorProto {
+                name: Some("Request".into()),
+                field: vec![FieldDescriptorProto {
+                    options: field_opts.into(),
+                    ..field("user", 1, Some(".example.User"), false)
+                }],
+                ..Default::default()
+            },
+            DescriptorProto {
+                name: Some("User".into()),
+                options: message_opts.into(),
+                field: vec![
+                    field("email", 1, None, false),
+                    field("child", 2, Some(".example.User"), false),
+                    field("children", 3, Some(".example.User"), true),
+                    field("by_id", 4, Some(".example.User.ByIdEntry"), true),
+                ],
+                nested_type: vec![DescriptorProto {
+                    name: Some("ByIdEntry".into()),
+                    options: MessageOptions {
+                        map_entry: Some(true),
+                        ..Default::default()
+                    }
+                    .into(),
+                    field: vec![
+                        field("key", 1, None, false),
+                        field("value", 2, Some(".example.User"), false),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    CodeGeneratorRequest {
+        file_to_generate: vec!["request.proto".into()],
+        proto_file: files,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn mappings_validate_without_changing_generated_types_or_catalogs() {
+    let single = generate(mapped_request("email", &["email"], false));
+    let many = generate(mapped_request("email", &["child.email", "email"], false));
+    assert_eq!(single.error, None);
+    assert_eq!(many.error, None);
+    assert_eq!(single.file[0].content, many.file[0].content);
+}
+
+#[test]
+fn invalid_mappings_report_source_and_rule() {
+    for (id, paths, duplicate, expected) in [
+        ("other", vec!["email"], false, "unknown CEL rule"),
+        ("email", vec![], false, "empty target"),
+        ("email", vec![""], false, "empty segment"),
+        ("email", vec!["child..email"], false, "empty segment"),
+        ("email", vec!["child.typo"], false, "unknown field"),
+        ("email", vec!["email.name"], false, "cannot traverse"),
+        ("email", vec!["children.email"], false, "cannot traverse"),
+        ("email", vec!["by_id.email"], false, "cannot traverse"),
+        ("email", vec!["email", "email"], false, "duplicate path"),
+        ("email", vec!["email"], true, "duplicate mapping"),
+    ] {
+        let response = generate(mapped_request(id, &paths, duplicate));
+        assert!(response.file.is_empty());
+        let error = response.error.unwrap();
+        for part in [
+            "request.proto",
+            "example.Request",
+            "field user",
+            id,
+            expected,
+        ] {
+            assert!(error.contains(part), "{error}");
+        }
+    }
+}
+
+#[test]
+fn mapped_field_cannot_shadow_child_message_rule() {
+    let mut req = mapped_request("email", &["email"], false);
+    let pool = Arc::new(
+        DescriptorPool::new(FileDescriptorSet {
+            file: schema(),
+            ..Default::default()
+        })
+        .unwrap(),
+    );
+    let opts: MessageOptions = options(&pool, "message", "email", "Invalid email", false)
+        .to_message()
+        .unwrap();
+    req.proto_file.last_mut().unwrap().message_type[1].options = opts.into();
+    assert!(generate(req).error.unwrap().contains("ambiguous rule"));
+}
