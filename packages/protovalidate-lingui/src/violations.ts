@@ -33,7 +33,9 @@ export interface ValidationIssue extends StandardSchemaV1.Issue {
 
 /** Recognize normalized issues without assuming other validators use this shape. */
 export function isValidationIssue(value: unknown): value is ValidationIssue {
-  if (typeof value !== "object" || value === null) return false;
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
   const issue = value as Record<string, unknown>;
   return (
     typeof issue.message === "string" &&
@@ -80,9 +82,12 @@ function mapKey(
   sub: FieldPath["elements"][number]["subscript"],
 ): string {
   const key = field.mapKey;
-  if (sub.case === "stringKey" && key === ScalarType.STRING) return sub.value;
-  if (sub.case === "boolKey" && key === ScalarType.BOOL)
+  if (sub.case === "stringKey" && key === ScalarType.STRING) {
+    return sub.value;
+  }
+  if (sub.case === "boolKey" && key === ScalarType.BOOL) {
     return String(sub.value);
+  }
   const signed32 = [
     ScalarType.INT32,
     ScalarType.SINT32,
@@ -107,7 +112,9 @@ function mapKey(
         : unsigned32
           ? 2n ** 32n - 1n
           : 2n ** 64n - 1n;
-    if (sub.value >= min && sub.value <= max) return String(sub.value);
+    if (sub.value >= min && sub.value <= max) {
+      return String(sub.value);
+    }
   }
   throw new Error("invalid map subscript");
 }
@@ -120,8 +127,9 @@ function resolvePath(
   const path: Path = [];
   let parent: DescMessage | undefined = schema;
   for (const element of proto?.elements ?? []) {
-    if (!parent)
+    if (!parent) {
       throw new Error("path traverses a scalar or unselected collection");
+    }
     const field: DescField | undefined =
       element.fieldNumber !== 0
         ? parent.fields.find((f) => f.number === element.fieldNumber)
@@ -131,19 +139,22 @@ function resolvePath(
         element.fieldNumber === 0
           ? parent.oneofs.find((o) => o.name === element.fieldName)
           : undefined;
-      if (!oneof || element.subscript.case !== undefined)
+      if (!oneof || element.subscript.case !== undefined) {
         throw new Error("unknown field");
+      }
       path.push(oneof);
       parent = undefined;
       continue;
     }
-    if (element.fieldName && element.fieldName !== field.name)
+    if (element.fieldName && element.fieldName !== field.name) {
       throw new Error("conflicting field name");
+    }
     if (
       isFieldSet(element, FieldPathElementSchema.field.fieldType) &&
       element.fieldType !== field.proto.type
-    )
+    ) {
       throw new Error("conflicting field type");
+    }
     const previous = path[path.length - 1];
     const unwrapped =
       previous?.kind === "field" &&
@@ -160,20 +171,26 @@ function resolvePath(
       field.parent.typeName === "google.protobuf.Struct" &&
       previousField?.kind === "field" &&
       previousField.parent.typeName !== "google.protobuf.Value"
-    )
+    ) {
       throw new Error("opaque Struct initializer");
-    if (!unwrapped) path.push(field);
+    }
+    if (!unwrapped) {
+      path.push(field);
+    }
     const sub = element.subscript;
     if (field.fieldKind === "list" && sub.case === "index") {
-      if (sub.value < 0n || sub.value > 4294967294n)
+      if (sub.value < 0n || sub.value > 4294967294n) {
         throw new Error("invalid array index");
+      }
       path.push({ kind: "list_sub", index: Number(sub.value) });
       parent = field.message;
     } else if (field.fieldKind === "map" && sub.case !== undefined) {
       path.push({ kind: "map_sub", key: mapKey(field, sub) });
       parent = field.message;
     } else {
-      if (sub.case !== undefined) throw new Error("invalid subscript");
+      if (sub.case !== undefined) {
+        throw new Error("invalid subscript");
+      }
       parent = field.fieldKind === "message" ? field.message : undefined;
     }
   }
@@ -185,12 +202,18 @@ function isInitializerPath(
   schema: DescMessage,
   path: FieldPathSegments,
 ): boolean {
-  if (!path.length) return false;
+  if (!path.length) {
+    return false;
+  }
   const [head, ...tail] = path;
   const oneof = schema.oneofs.find((o) => o.localName === head);
   if (oneof) {
-    if (!tail.length) return true;
-    if (tail[0] !== "value") return false;
+    if (!tail.length) {
+      return true;
+    }
+    if (tail[0] !== "value") {
+      return false;
+    }
     return (
       tail.length === 1 ||
       oneof.fields.some(
@@ -199,26 +222,34 @@ function isInitializerPath(
     );
   }
   const field = schema.fields.find((f) => !f.oneof && f.localName === head);
-  if (!field) return false;
-  if (!tail.length) return true;
+  if (!field) {
+    return false;
+  }
+  if (!tail.length) {
+    return true;
+  }
   if (field.fieldKind === "list") {
     if (
       typeof tail[0] !== "number" ||
       !Number.isInteger(tail[0]) ||
       tail[0] < 0 ||
       tail[0] > 4294967294
-    )
+    ) {
       return false;
+    }
     return (
       tail.length === 1 ||
       (!!field.message && isInitializerPath(field.message, tail.slice(1)))
     );
   }
   if (field.fieldKind === "map") {
-    if (typeof tail[0] !== "string") return false;
-    const key = tail[0];
-    if (field.mapKey === ScalarType.BOOL && key !== "true" && key !== "false")
+    if (typeof tail[0] !== "string") {
       return false;
+    }
+    const key = tail[0];
+    if (field.mapKey === ScalarType.BOOL && key !== "true" && key !== "false") {
+      return false;
+    }
     if (
       field.mapKey !== ScalarType.STRING &&
       field.mapKey !== ScalarType.BOOL
@@ -237,8 +268,9 @@ function isInitializerPath(
             case: signed ? "intKey" : "uintKey",
             value: BigInt(key),
           }) !== key
-        )
+        ) {
           return false;
+        }
       } catch {
         return false;
       }
@@ -266,7 +298,9 @@ export function violationsToIssues<Desc extends DescMessage>(
   for (const violation of violations) {
     let resolved: ReturnType<typeof resolvePath>;
     try {
-      if (!violation.ruleId.trim()) throw new Error("missing rule ID");
+      if (!violation.ruleId.trim()) {
+        throw new Error("missing rule ID");
+      }
       resolved = resolvePath(options.schema, violation.field);
     } catch {
       unusable = true;
@@ -299,10 +333,12 @@ export function violationsToIssues<Desc extends DescMessage>(
         ? getExtension(lastField.proto.options, fieldRules)
         : undefined;
     const containers = [containingRules];
-    if (containingRules?.type.case === "repeated")
+    if (containingRules?.type.case === "repeated") {
       containers.push(containingRules.type.value.items);
-    if (containingRules?.type.case === "map")
+    }
+    if (containingRules?.type.case === "map") {
       containers.push(containingRules.type.value.values);
+    }
     if (
       !mapping &&
       isMessageRule &&
@@ -323,7 +359,9 @@ export function violationsToIssues<Desc extends DescMessage>(
         options.messages,
       );
       if (mapped) {
-        for (const issue of mapped) issues.push({ ...issue, target: "field" });
+        for (const issue of mapped) {
+          issues.push({ ...issue, target: "field" });
+        }
         continue;
       }
     }
@@ -347,6 +385,8 @@ export function violationsToIssues<Desc extends DescMessage>(
       });
     }
   }
-  if (unusable) issues.push(fallback);
+  if (unusable) {
+    issues.push(fallback);
+  }
   return issues;
 }

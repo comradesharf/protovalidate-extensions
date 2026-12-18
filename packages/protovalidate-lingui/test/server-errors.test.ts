@@ -349,12 +349,13 @@ const pathCases = [
 ] as const;
 
 describe("server violation paths", () => {
-  for (const [elements, expected] of pathCases)
+  for (const [elements, expected] of pathCases) {
     test(expected, () => {
       const result = toFormErrors(wire([violation([...elements])]), options);
       expect(Object.keys(result.fields!)).toEqual([expected]);
       expect(result.form).toBeUndefined();
     });
+  }
   test("matches local issues after a real validation and wire round trip", async () => {
     const value = create(schema, {
       displayName: "A",
@@ -366,7 +367,9 @@ describe("server violation paths", () => {
     })["~standard"].validate(value);
     const validation = createValidator().validate(schema, value);
     expect(validation.kind).toBe("invalid");
-    if (validation.kind !== "invalid") throw new Error("expected violations");
+    if (validation.kind !== "invalid") {
+      throw new Error("expected violations");
+    }
     const [detail] = violationsToProto(validation.violations);
     const issues = connectErrorToIssues(wire(detail.violations), options);
     expect<unknown>(issues.map(({ target, ...issue }) => issue)).toEqual(
@@ -442,12 +445,13 @@ describe("fallbacks", () => {
     [{ fieldNumber: 11, subscript: { case: "intKey", value: 2147483648n } }],
     [{ fieldName: "contact" }, { fieldNumber: 1 }],
   ] as const;
-  for (const [i, elements] of invalidPaths.entries())
+  for (const [i, elements] of invalidPaths.entries()) {
     test(`invalid path ${i}`, () => {
       expect(
         connectErrorToIssues(wire([violation([...elements])]), options),
       ).toEqual([fallback]);
     });
+  }
   test.each([
     undefined,
     null,
@@ -648,7 +652,7 @@ describe("submission retries", () => {
   for (const initialError of [
     wire([violation([{ fieldNumber: 1 }])]),
     new Error("network"),
-  ])
+  ]) {
     test(`retry ${initialError.message}`, async () => {
       let calls = 0;
       let submitted = 0;
@@ -658,8 +662,9 @@ describe("submission retries", () => {
         >,
         onSubmit: async ({ formApi }) => {
           calls++;
-          if (calls === 1)
+          if (calls === 1) {
             rejectWithFormErrors(formApi, toFormErrors(initialError, options));
+          }
           submitted++;
         },
       });
@@ -689,6 +694,7 @@ describe("submission retries", () => {
         unmount();
       }
     });
+  }
   test("replacement failures remove obsolete field errors before a successful retry", async () => {
     let calls = 0;
     let submitted = 0;
@@ -699,7 +705,7 @@ describe("submission retries", () => {
       } as MessageInitShape<typeof schema>,
       onSubmit: async ({ formApi }) => {
         calls++;
-        if (calls < 3)
+        if (calls < 3) {
           rejectWithFormErrors(
             formApi,
             toFormErrors(
@@ -707,6 +713,7 @@ describe("submission retries", () => {
               options,
             ),
           );
+        }
         submitted++;
       },
     });
@@ -813,8 +820,10 @@ test("concurrent submissions are coalesced and metadata is forwarded", async () 
     await Promise.all([first, second]);
     expect(calls).toBe(1);
     expect(metadata).toEqual(["attempt"]);
-    // @ts-expect-error Submit metadata keeps the form's type.
-    if (false) submitWithFormErrors(form, 42);
+    if (false) {
+      // @ts-expect-error Submit metadata keeps the form's type.
+      submitWithFormErrors(form, 42);
+    }
   } finally {
     unmount();
   }
@@ -1029,7 +1038,9 @@ for (const stage of ["mutation", "navigation"] as const) {
       defaultValues: {},
       onSubmit: async () => {
         calls++;
-        if (stage === "mutation") throw failure;
+        if (stage === "mutation") {
+          throw failure;
+        }
         await Promise.resolve();
         throw failure;
       },
@@ -1158,8 +1169,9 @@ test("the issue guard narrows normalized server issues and rejects other shapes"
     path: ["members", 2],
   };
   expect(isValidationIssue(value)).toBe(true);
-  if (isValidationIssue(value))
+  if (isValidationIssue(value)) {
     expectTypeOf(value).toEqualTypeOf<ValidationIssue>();
+  }
   for (const invalid of [
     null,
     "error",

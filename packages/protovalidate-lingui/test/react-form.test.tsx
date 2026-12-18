@@ -30,7 +30,9 @@ function useConsumer(options: {
 const roots: ReactTestRenderer[] = [];
 afterEach(async () => {
   await act(async () => {
-    for (const root of roots.splice(0)) root.unmount();
+    for (const root of roots.splice(0)) {
+      root.unmount();
+    }
   });
 });
 
@@ -95,7 +97,9 @@ test("React handled failures retain translatable issues and serialize through De
   const emit = formEventClient.emit.bind(formEventClient);
   const observer = spyOn(formEventClient, "emit").mockImplementation(
     (...args) => {
-      if (args[0] === "form-submission") payloads.push(JSON.stringify(args[1]));
+      if (args[0] === "form-submission") {
+        payloads.push(JSON.stringify(args[1]));
+      }
       return emit(...args);
     },
   );
@@ -170,8 +174,10 @@ test("React handled failures retain translatable issues and serialize through De
     ).toBeUndefined();
     expect(consumer.form.state.errorMap.onServer).toBeUndefined();
     expect(metadata).toEqual(["boundary", "boundary", "boundary"]);
-    // @ts-expect-error Submit metadata is inferred from the React form.
-    if (false) submitWithFormErrors(consumer.form, 42);
+    if (false) {
+      // @ts-expect-error Submit metadata is inferred from the React form.
+      submitWithFormErrors(consumer.form, 42);
+    }
   } finally {
     observer.mockRestore();
   }
@@ -302,7 +308,9 @@ for (const stage of ["mutation", "navigation"] as const) {
     let calls = 0;
     const mutate = async () => {
       calls++;
-      if (stage === "mutation") throw failure;
+      if (stage === "mutation") {
+        throw failure;
+      }
     };
     const navigate = async () => {
       throw failure;
@@ -356,10 +364,13 @@ for (const source of [
       },
     });
     await act(async () => {
-      if (source === "another form") await other.submit();
-      else if (source === "outside helper")
+      if (source === "another form") {
+        await other.submit();
+      } else if (source === "outside helper") {
         await expect(consumer.form.handleSubmit()).rejects.toBeDefined();
-      else await consumer.submit();
+      } else {
+        await consumer.submit();
+      }
     });
     capture = false;
     expect(signal).toBeInstanceOf(Error);

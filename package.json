@@ -4,7 +4,8 @@
   "description": "",
   "private": true,
   "scripts": {
-    "format-and-lint:fix": "bun fmt && cargo clippy --fix --all --allow-dirty",
+    "lint": "oxlint",
+    "format-and-lint:fix": "oxlint --fix && bun fmt && cargo clippy --fix --all --allow-dirty",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
@@ -34,6 +35,7 @@
   "type": "module",
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "oxlint": "^1.98.0",
     "typescript": "^7.0.2"
   }
 }

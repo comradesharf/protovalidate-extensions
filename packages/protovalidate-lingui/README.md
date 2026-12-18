@@ -307,7 +307,7 @@ import {
   toFormErrors,
   rejectWithFormErrors,
   submitWithFormErrors,
-  isValidationIssue,
+  getFormIssues,
 } from "@protovalidate-extensions/protovalidate-lingui/connect/tanstack-form";
 
 const defaultValues: MessageInitShape<typeof CreateProjectRequestSchema> = {
@@ -317,10 +317,6 @@ const submitErrorMessage = msg`We couldn't save the project. Please try again.`;
 const schema = createStandardSchemaInit(CreateProjectRequestSchema, {
   messages,
 });
-
-function serverIssues(value: unknown) {
-  return Array.isArray(value) ? value.filter(isValidationIssue) : [];
-}
 
 // Inside the component, with the application's defaultValues, mutation and navigate:
 const { i18n } = useLingui();
@@ -377,13 +373,17 @@ return (
         </>
       )}
     </form.Field>
-    <form.Subscribe selector={(state) => state.errorMap.onServer}>
-      {(issues) =>
-        serverIssues(issues).map((issue, index) => (
-          <p role="alert" key={index}>
-            {i18n._(issue.message)}
-          </p>
-        ))
+    <form.Subscribe
+      selector={(state) => [state.errorMap, state.fieldMeta] as const}
+    >
+      {([errorMap, fieldMeta]) =>
+        getFormIssues({ errorMap, fieldMeta }, { includeClient: true }).map(
+          (issue, index) => (
+            <p role="alert" key={index}>
+              {i18n._(issue.message)}
+            </p>
+          ),
+        )
       }
     </form.Subscribe>
     <form.Subscribe
@@ -409,7 +409,7 @@ Keep the mutation in async `onSubmit`, with success-only work after its narrowly
 
 Pass React's returned `useForm` object directly to `submitWithFormErrors` and the callback's `formApi` directly to `rejectWithFormErrors`, as shown above. They share a store even though they are different objects; the adapter uses that store for ownership, retry cleanup, and coalescing. Its private signal keeps store and attempt references out of serialization, so TanStack Devtools can serialize submission events without circular references. Signals from another form or attempt still reject.
 
-`onServer` exists in Form Core 1.33.5; no server validator is required. The adapter handles its imperative setter typing. Read server form issues from `state.errorMap.onServer`; `serverIssues` above accepts unknown and narrows the issue arrays without casts or a dummy validator. `isValidationIssue` recognizes normalized server issues; Standard Schema client issues can lack `target`, so keep their existing rendering paths. TanStack's native validation may clear server errors on edits or later validation.
+`onServer` exists in Form Core 1.33.5; no server validator is required. The adapter handles its imperative setter typing. Use `getFormIssues(state)` for normalized server form issues. Set `includeClient: true` to add client form issues, including Standard Schema issues without a field path. Set `includeFields: true` to append both client and server field issues regardless of `includeClient`. Both options default to false. The example renders field issues separately, so it leaves `includeFields` off. TanStack's native validation may clear server errors on edits or later validation.
 
 Standard Schema does not transform TanStack's stored values: the mutation receives the initializer, even though the schema's successful result is a complete protobuf message. Build a message explicitly if your mutation requires one. The helper prevents concurrent calls through itself; application/server idempotency remains appropriate for uncertain network outcomes. Transport cancellation, mutation retry policy, and edits during an in-flight request remain application concerns.
 
@@ -444,12 +444,12 @@ The adapter does not carry interpolation values, rule parameters, or dynamic Eng
 
 ### Lower-level integrations and generator boundary
 
-| Import suffix            | Export                                                                                      | Purpose                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `/violations`            | `violationsToIssues`, `isValidationIssue`                                                   | Convert decoded canonical violation arrays with descriptors and message overrides |
-| `/connect`               | `connectErrorToIssues`                                                                      | Decode a caught Connect failure into normalized issues                            |
-| `/tanstack-form`         | `toTanStackFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `isValidationIssue` | Group normalized issues and handle submit retries without Connect                 |
-| `/connect/tanstack-form` | `toFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `isValidationIssue`         | Combined consumer API                                                             |
+| Import suffix            | Export                                                                                                       | Purpose                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `/violations`            | `violationsToIssues`, `isValidationIssue`                                                                    | Convert decoded canonical violation arrays with descriptors and message overrides |
+| `/connect`               | `connectErrorToIssues`                                                                                       | Decode a caught Connect failure into normalized issues                            |
+| `/tanstack-form`         | `toTanStackFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `getFormIssues`, `isValidationIssue` | Group normalized issues and handle submit retries without Connect                 |
+| `/connect/tanstack-form` | `toFormErrors`, `rejectWithFormErrors`, `submitWithFormErrors`, `getFormIssues`, `isValidationIssue`         | Combined consumer API                                                             |
 
 The root adapter and these normalizers share message resolution and initializer-path conversion. Server conversion uses descriptor reflection; it does not instantiate a validator or evaluate CEL. A strict path walker handles collection shape checks, proto2 field presence, index bounds and signed 64-bit map keys that the installed upstream path converter does not fully handle. The protoc plugin validates routing options during generation. No generated routing tables, Connect dependencies, or TanStack dependencies are added to generated modules.
 

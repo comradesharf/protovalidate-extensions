@@ -1,5 +1,7 @@
 import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
+import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { AnyFormApi, DeepKeys } from "@tanstack/form-core";
+import { isValidationIssue } from "./violations.js";
 import type { FieldPathSegments, ValidationIssue } from "./violations.js";
 
 export interface FormErrors<Desc extends DescMessage = DescMessage> {
@@ -10,12 +12,15 @@ export interface FormErrors<Desc extends DescMessage = DescMessage> {
 const adapterIssues = new WeakMap<object, WeakSet<object>>();
 
 function fieldName(path?: FieldPathSegments): string | undefined {
-  if (!path?.length) return undefined;
+  if (!path?.length) {
+    return undefined;
+  }
   let name = "";
   for (const segment of path) {
     if (typeof segment === "number") {
-      if (!Number.isInteger(segment) || segment < 0 || segment > 4294967294)
+      if (!Number.isInteger(segment) || segment < 0 || segment > 4294967294) {
         return undefined;
+      }
       name += `[${segment}]`;
     } else {
       // TanStack has no escaping for path delimiters. Reject prototype traversal
@@ -24,8 +29,9 @@ function fieldName(path?: FieldPathSegments): string | undefined {
         !segment ||
         /[.\[\]]/.test(segment) ||
         ["__proto__", "constructor", "prototype"].includes(segment)
-      )
+      ) {
         return undefined;
+      }
       name += (name ? "." : "") + segment;
     }
   }
@@ -40,8 +46,11 @@ export function toTanStackFormErrors<Desc extends DescMessage = DescMessage>(
   const fields: Record<string, ValidationIssue[]> = Object.create(null);
   for (const issue of issues) {
     const name = issue.target === "field" ? fieldName(issue.path) : undefined;
-    if (name === undefined) form.push(issue);
-    else (fields[name] ??= []).push(issue);
+    if (name === undefined) {
+      form.push(issue);
+    } else {
+      (fields[name] ??= []).push(issue);
+    }
   }
   return {
     ...(form.length ? { form } : {}),
@@ -49,7 +58,54 @@ export function toTanStackFormErrors<Desc extends DescMessage = DescMessage>(
   };
 }
 
-export { isValidationIssue } from "./violations.js";
+export { isValidationIssue };
+
+export interface GetFormIssuesOptions {
+  /** Include pathless client validation issues in the form summary. */
+  includeClient?: boolean;
+  /** Include both client and server issues from fields. */
+  includeFields?: boolean;
+}
+
+function hasMessage(value: unknown): value is StandardSchemaV1.Issue {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "message" in value &&
+    typeof value.message === "string"
+  );
+}
+
+/** Read server form issues, optionally followed by client form and field issues. */
+export function getFormIssues(
+  state: Pick<AnyFormApi["state"], "errorMap" | "fieldMeta">,
+  { includeClient = false, includeFields = false }: GetFormIssuesOptions = {},
+): StandardSchemaV1.Issue[] {
+  const server: unknown = state.errorMap.onServer;
+  const issues: StandardSchemaV1.Issue[] = Array.isArray(server)
+    ? server.filter(isValidationIssue)
+    : [];
+
+  if (includeClient) {
+    for (const [trigger, error] of Object.entries(state.errorMap)) {
+      if (trigger === "onServer" || !error) {
+        continue;
+      }
+      // TanStack groups Standard Schema issues by path. Only "" is form-wide.
+      const root = typeof error === "object" && "" in error ? error[""] : error;
+      issues.push(...(Array.isArray(root) ? root : [root]).filter(hasMessage));
+    }
+  }
+  if (includeFields) {
+    for (const [name, meta] of Object.entries(state.fieldMeta)) {
+      // TanStack also copies pathless issues to the empty field name.
+      if (name && meta) {
+        issues.push(...meta.errors.flat().filter(hasMessage));
+      }
+    }
+  }
+  return issues;
+}
 
 interface ErrorForm {
   store: object;
@@ -87,7 +143,9 @@ function appendIssues(
   previous: unknown,
   issues: readonly ValidationIssue[],
 ): unknown {
-  if (!issues.length) return previous;
+  if (!issues.length) {
+    return previous;
+  }
   const existing =
     previous === undefined
       ? []
@@ -111,17 +169,24 @@ export function rejectWithFormErrors<Desc extends DescMessage>(
   for (const name of Object.keys(form.state.fieldMeta)) {
     const meta = form.getFieldMeta(name);
     fields[name] = meta?.errorMap.onServer;
-    if (fields[name] !== undefined)
+    if (fields[name] !== undefined) {
       sources.set(name, meta?.errorSourceMap.onServer);
+    }
   }
   for (const [name, issues] of Object.entries(
     errors.fields as Record<string, ValidationIssue[] | undefined>,
   )) {
-    if (!issues) continue;
-    for (const issue of issues) owned.add(issue);
+    if (!issues) {
+      continue;
+    }
+    for (const issue of issues) {
+      owned.add(issue);
+    }
     fields[name] = appendIssues(fields[name], issues);
   }
-  for (const issue of errors.form ?? []) owned.add(issue);
+  for (const issue of errors.form ?? []) {
+    owned.add(issue);
+  }
   form.setErrorMap({
     onServer: {
       fields,
@@ -141,7 +206,9 @@ export function rejectWithFormErrors<Desc extends DescMessage>(
 
 function withoutAdapterIssues(form: ErrorForm, error: unknown): unknown {
   const owned = adapterIssues.get(form.store);
-  if (!Array.isArray(error)) return error;
+  if (!Array.isArray(error)) {
+    return error;
+  }
   const remaining = error.filter(
     (issue: unknown) =>
       typeof issue !== "object" || issue === null || !owned?.has(issue),
@@ -168,13 +235,19 @@ export function submitWithFormErrors<SubmitMeta>(
   // Both expose the same store, which is stable across React renders.
   const owner = form.store;
   const pending = pendingSubmissions.get(owner);
-  if (pending) return pending;
+  if (pending) {
+    return pending;
+  }
   const submission = Promise.resolve()
     .then(async () => {
-      if (form.state.isSubmitting) return;
+      if (form.state.isSubmitting) {
+        return;
+      }
       for (const name of Object.keys(form.state.fieldMeta)) {
         const meta = form.getFieldMeta(name);
-        if (!meta) continue;
+        if (!meta) {
+          continue;
+        }
         const error = withoutAdapterIssues(form, meta.errorMap.onServer);
         if (error !== meta.errorMap.onServer) {
           form.setFieldMeta(name, (previous) => ({
@@ -191,16 +264,18 @@ export function submitWithFormErrors<SubmitMeta>(
         }
       }
       const error = withoutAdapterIssues(form, form.state.errorMap.onServer);
-      if (error !== form.state.errorMap.onServer)
+      if (error !== form.state.errorMap.onServer) {
         form.setErrorMap({ onServer: error });
+      }
       try {
         await form.handleSubmit(submitMeta);
       } catch (error) {
         if (
           !(error instanceof RejectedSubmission) ||
           !error.belongsTo(owner, submission)
-        )
+        ) {
           throw error;
+        }
       }
     })
     .finally(() => pendingSubmissions.delete(owner));

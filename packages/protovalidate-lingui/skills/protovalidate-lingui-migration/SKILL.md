@@ -75,7 +75,7 @@ mapMessageViolation: ({ messageType, ruleId }) => {
 
 Use actual application rule IDs. Destinations are relative initializer paths; the package retains nested message, list-index, and map-key prefixes. Do not reconstruct them or infer a field from ID spelling or English messages. An explicit result selects message scope and wins over annotations. Returning `undefined` tries the annotation first. Unmapped server message rules remain form errors. Preserve wording through the existing generated `...Messages` type and scoped `$message`/`$fields` overrides.
 
-Change renderers from a single translated string to arrays of issue objects. Translate each `issue.message` through the active `useLingui()` instance during rendering. Preserve every violation per field. Render server form errors from `state.errorMap.onServer`; they are issue arrays. Existing custom validators may return other error types, so preserve appropriate handling for those types rather than assuming all application errors have `.message`.
+Change renderers from a single translated string to arrays of issue objects. Translate each `issue.message` through the active `useLingui()` instance during rendering. Preserve every violation per field. For TanStack Form, use `getFormIssues(state)` for server form errors when available. Follow the [summary options](../protovalidate-lingui-tanstack-form/SKILL.md#choose-a-form-error-summary) to preserve which client and field errors the UI displays. Existing custom validators may return other error types, so preserve appropriate handling for those types rather than assuming all application errors have `.message`.
 
 ## Migrate the submission boundary
 

@@ -33,7 +33,9 @@ async function parity<D extends DescMessage>(
 ) {
   const value = create(schema, input);
   const result = createValidator().validate(schema, value);
-  if (result.kind !== "invalid") throw Error(result.kind);
+  if (result.kind !== "invalid") {
+    throw Error(result.kind);
+  }
   const [batch, desc] = violationsToProto(result.violations);
   const bytes = toBinary(desc, batch);
   const error = new ConnectError("bad request", Code.InvalidArgument);
@@ -173,8 +175,9 @@ test("retry clears every field populated by one canonical violation", async () =
   const form = new FormApi({
     defaultValues: input,
     onSubmit: async ({ formApi }) => {
-      if (++attempts === 1)
+      if (++attempts === 1) {
         rejectWithFormErrors(formApi, toFormErrors(error, options));
+      }
     },
   });
   const unmount = form.mount();

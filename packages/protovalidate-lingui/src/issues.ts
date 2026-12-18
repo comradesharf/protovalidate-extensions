@@ -40,8 +40,12 @@ export function overrideId(
   let field: unknown;
   let first = true;
   for (const segment of violation.field) {
-    if (segment.kind !== "field" && segment.kind !== "oneof") continue;
-    if (!first) scope = ownObject(field, "$fields");
+    if (segment.kind !== "field" && segment.kind !== "oneof") {
+      continue;
+    }
+    if (!first) {
+      scope = ownObject(field, "$fields");
+    }
     first = false;
     // Escape reserved properties even for oneof members, where Protobuf-ES
     // keeps the unescaped name. Optional `constructor` keys conflict with
@@ -142,17 +146,22 @@ function relativePath(schema: DescMessage, name: string, scope: Scope): Path {
       (parent.typeName === "google.protobuf.Struct" &&
         previous &&
         previous.parent.typeName !== "google.protobuf.Value")
-    )
+    ) {
       return [];
+    }
     const target: DescField | undefined = parent.fields.find(
       (f) => f.name === part,
     );
-    if (!target) return [];
+    if (!target) {
+      return [];
+    }
     const unwrapped =
       previous?.fieldKind === "message" &&
       !previous.oneof &&
       isWrapperDesc(parent);
-    if (!unwrapped) path.push(target);
+    if (!unwrapped) {
+      path.push(target);
+    }
     previous = target;
     parent = target.fieldKind === "message" ? target.message : undefined;
   }
@@ -166,9 +175,13 @@ export function mappedIssues(
   messages?: MessageOverrides,
 ) {
   const schema = scope?.kind === "message" ? scope : scope?.message;
-  if (!scope || !schema) return;
+  if (!scope || !schema) {
+    return;
+  }
   const paths = targets(scope, schema, violation.ruleId);
-  if (!paths?.length) return;
+  if (!paths?.length) {
+    return;
+  }
   const message = overrideId(violation, messages, scope.kind === "message");
   return paths.map((target) => ({
     message,
@@ -205,7 +218,9 @@ export function localIssues(
   }
   const path = initializerPath(violation.field);
   const mapped = mappedIssues(scope, violation, path, messages);
-  if (mapped) return mapped;
+  if (mapped) {
+    return mapped;
+  }
   const message = overrideId(violation, messages);
   return [path.length ? { message, path } : { message }];
 }

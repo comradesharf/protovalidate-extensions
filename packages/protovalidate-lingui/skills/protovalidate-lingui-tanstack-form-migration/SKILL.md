@@ -22,7 +22,7 @@ import {
   toFormErrors,
   rejectWithFormErrors,
   submitWithFormErrors,
-  isValidationIssue,
+  getFormIssues,
 } from "@protovalidate-extensions/protovalidate-lingui/connect/tanstack-form";
 
 const form = useForm({
@@ -54,7 +54,9 @@ Check the generated request descriptor for `violation_path` options before carry
 
 Keep or introduce `submitWithFormErrors(form, optionalMeta)` at the form boundary, retaining event prevention and submit metadata. It clears only its own prior server issues, coalesces simultaneous calls, and consumes the current form attempt's private signal. Unexpected exceptions still reject; retain the application's normal boundary error handling. Direct `form.handleSubmit()` rejects even handled server failures.
 
-Move server form selectors and any server-specific field selectors from `errorMap.onSubmit` to `errorMap.onServer`. Do not globally replace `onSubmit`: local submit validators and the submission callback keep that name. Narrow server arrays without casts or dummy validators:
+Move server form selectors and any server-specific field selectors from `errorMap.onSubmit` to `errorMap.onServer`. Do not globally replace `onSubmit`: local submit validators and the submission callback keep that name. When the installed entry point exports `getFormIssues`, replace manual server form filtering with `getFormIssues(state)`. Pass the form state or its `{ errorMap, fieldMeta }` slices. Preserve the existing summary scope. Add `includeClient: true` for client form errors and `includeFields: true` for both client and server field errors. See [the summary example](../protovalidate-lingui-tanstack-form/SKILL.md#choose-a-form-error-summary).
+
+For a server-only field renderer or an older install without the summary helper, import `isValidationIssue` and narrow server arrays directly.
 
 ```ts
 function serverIssues(value: unknown) {
@@ -81,6 +83,7 @@ Typecheck the actual form without dummy submit validators or casts. Verify:
 - Simultaneous helper calls send one mutation; submit metadata and unrelated validation remain intact.
 - Unexpected and success-callback errors reach the application's normal error boundary.
 - An actual React `useForm` consumer handles the extended/core identity difference, Devtools submission payloads serialize, and signals from another form or attempt still reject.
+- The summary shows each pathless client issue once when enabled and retains server fallbacks. Field issues appear in the summary only when requested.
 - Stored issue IDs retranslate after locale changes without another request.
 
 Use the consumer's existing test tools and mocked/disposable transport. For broader manual mapping changes, see [the general migration skill](../protovalidate-lingui-migration/SKILL.md); for complete wiring, see [the integration skill](../protovalidate-lingui-tanstack-form/SKILL.md).

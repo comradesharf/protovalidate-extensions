@@ -1,6 +1,6 @@
 ---
 name: protovalidate-lingui-tanstack-form
-description: Integrate @protovalidate-extensions/protovalidate-lingui with TanStack Form for client validation, declarative CEL field binding, structured server errors, Lingui rendering, and submission retries. Use when wiring or troubleshooting this package's TanStack integration, not general TanStack Router or Query work.
+description: Integrate @protovalidate-extensions/protovalidate-lingui with TanStack Form for client validation, declarative CEL field binding, structured server errors, form error summaries with `getFormIssues`, Lingui rendering, and submission retries. Use when wiring or troubleshooting this package's TanStack integration, not general TanStack Router or Query work.
 ---
 
 # Protovalidate Lingui with TanStack Form
@@ -12,8 +12,8 @@ Use the root Standard Schema adapter for local validation and optional integrati
 Inspect the installed exports, declarations, README, and peer versions. The integration targets TanStack Form v1, with retry behavior tested against React Form and Form Core 1.33.6; do not apply alpha APIs or assume a newer checkout's exports exist in an older installation. Keep React Form and Form Core versions aligned with the application's dependency setup.
 
 - Root: `createStandardSchemaInit` for initializer inputs, or `createStandardSchema` for complete protobuf messages.
-- `/connect/tanstack-form`: `toFormErrors`, `rejectWithFormErrors`, `isValidationIssue`, and `submitWithFormErrors` for caught ConnectRPC failures.
-- `/tanstack-form`: `toTanStackFormErrors`, `rejectWithFormErrors`, `isValidationIssue`, and `submitWithFormErrors` for already normalized issues, without requiring ConnectRPC.
+- `/connect/tanstack-form`: `toFormErrors`, `rejectWithFormErrors`, `getFormIssues`, `isValidationIssue`, and `submitWithFormErrors` for caught ConnectRPC failures.
+- `/tanstack-form`: `toTanStackFormErrors`, `rejectWithFormErrors`, `getFormIssues`, `isValidationIssue`, and `submitWithFormErrors` for already normalized issues, without requiring ConnectRPC.
 
 ConnectRPC and Form Core are optional peers. Do not add React, TanStack Query, or ConnectRPC when the requested use does not require them. The core adapter needs no form-library integration dependency.
 
@@ -23,7 +23,7 @@ import { createStandardSchemaInit } from "@protovalidate-extensions/protovalidat
 import {
   toFormErrors,
   rejectWithFormErrors,
-  isValidationIssue,
+  getFormIssues,
   submitWithFormErrors,
 } from "@protovalidate-extensions/protovalidate-lingui/connect/tanstack-form";
 
@@ -79,7 +79,43 @@ Use the active Lingui instance from `useLingui()` in the rendering component:
 
 For server-only arrays, narrow an unknown value with `Array.isArray(value)` and `value.filter(isValidationIssue)`. The guard requires `target`; Standard Schema client issues can lack it, so preserve their renderer rather than filtering every error through this guard. No dummy submit validator or consumer cast is needed.
 
-Render server form issues from `state.errorMap.onServer` using the same ID-based approach. Standard Schema form errors for other events can instead be records of issue arrays; respect the event's inferred type. If custom validators return strings or other objects, retain their existing rendering paths.
+### Choose a form error summary
+
+Both TanStack entry points export `getFormIssues(state, options)` and the `GetFormIssuesOptions` type. The helper returns `StandardSchemaV1.Issue[]` with untranslated messages. Choose the scope to match the UI.
+
+| Options                                        | Issues shown                                           |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| Omitted                                        | Server form issues, including fallbacks                |
+| `{ includeClient: true }`                      | Server and client form issues                          |
+| `{ includeFields: true }`                      | Server form issues plus client and server field issues |
+| `{ includeClient: true, includeFields: true }` | All form and field issues                              |
+
+Both flags default to false. In a React form component, use the application's `useFormContext()` and subscribe to the state slices the helper reads. This example leaves field messages beside their controls.
+
+```tsx
+import { useStore } from "@tanstack/react-form";
+
+function FormSummary() {
+  const form = useFormContext();
+  const { i18n } = useLingui();
+  const errorMap = useStore(form.store, (state) => state.errorMap);
+  const fieldMeta = useStore(form.store, (state) => state.fieldMeta);
+  const issues = getFormIssues(
+    { errorMap, fieldMeta },
+    { includeClient: true },
+  );
+
+  return (
+    <div role="alert">
+      {issues.map((issue, index) => (
+        <p key={index}>{i18n._(issue.message)}</p>
+      ))}
+    </div>
+  );
+}
+```
+
+Use the helper once per summary. It reads pathless Standard Schema issues from the empty path and takes field issues from field metadata. Concatenating `state.errors` can repeat field messages. Keep custom rendering for strings and other errors outside the issue contract.
 
 Do not translate inside validators or keep only the first violation. Override descriptors and fallback descriptors must have IDs; their interpolation values are not carried. Supply catalog entries and normal extraction/loading for every displayed ID.
 
